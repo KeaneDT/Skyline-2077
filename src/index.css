@@ -2,7 +2,7 @@
 
 :root {
   --cp-void: #060b16;
-  --hud-bg: rgba(6, 11, 22, 0.86);
+  --hud-bg: rgba(6, 11, 22, 0.93);
   --hud-border: rgba(120, 45, 59, 0.42);
   --hud-accent: #b54d5e;
   --hud-accent-2: #5ea3c2;
@@ -32,8 +32,6 @@ body,
 
 .cp-panel {
   background: var(--hud-bg);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   border: 1px solid var(--hud-border);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
 }

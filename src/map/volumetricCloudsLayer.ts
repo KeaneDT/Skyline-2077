@@ -476,6 +476,22 @@ export class VolumetricCloudsLayer implements CustomLayerInterface {
 
   private lastSignature = '';
   private lastRaymarchMs = 0;
+  private fboScale = 0.4;
+  private fboMaxW = 560;
+  private fboMaxH = 340;
+  private minIntervalMs = 180;
+
+  setQuality(opts: {
+    fboScale: number;
+    maxW: number;
+    maxH: number;
+    minIntervalMs: number;
+  }) {
+    this.fboScale = opts.fboScale;
+    this.fboMaxW = opts.maxW;
+    this.fboMaxH = opts.maxH;
+    this.minIntervalMs = opts.minIntervalMs;
+  }
 
   setFrames(frameA: WeatherFrame | null, frameB: WeatherFrame | null, mix: number) {
     this.frameA = frameA;
@@ -591,8 +607,14 @@ export class VolumetricCloudsLayer implements CustomLayerInterface {
   }
 
   private ensureFbo(gl: WebGL2RenderingContext, fullW: number, fullH: number): boolean {
-    const targetW = Math.max(160, Math.round(fullW * 0.40));
-    const targetH = Math.max(120, Math.round(fullH * 0.40));
+    const targetW = Math.min(
+      this.fboMaxW,
+      Math.max(140, Math.round(fullW * this.fboScale)),
+    );
+    const targetH = Math.min(
+      this.fboMaxH,
+      Math.max(100, Math.round(fullH * this.fboScale)),
+    );
     if (this.fbo && this.fboW === targetW && this.fboH === targetH) return false;
 
     if (this.fboTex) gl.deleteTexture(this.fboTex);
@@ -694,8 +716,13 @@ export class VolumetricCloudsLayer implements CustomLayerInterface {
 
     const sig = `${matrix[0].toFixed(4)}|${matrix[5].toFixed(4)}|${matrix[6].toFixed(4)}|${matrix[10].toFixed(4)}|${matrix[12].toFixed(4)}|${matrix[13].toFixed(4)}|${this.frameMix.toFixed(3)}|${zFade.toFixed(2)}`;
     const now = performance.now();
-    // Skip re-raymarching when stationary unless gentle wind step (180ms) or view/frame changed
-    if (!resized && !texChanged && sig === this.lastSignature && now - this.lastRaymarchMs < 180) {
+    // Skip re-raymarching when stationary unless gentle wind step or view/frame changed
+    if (
+      !resized &&
+      !texChanged &&
+      sig === this.lastSignature &&
+      now - this.lastRaymarchMs < this.minIntervalMs
+    ) {
       return;
     }
 

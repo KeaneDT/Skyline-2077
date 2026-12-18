@@ -49,6 +49,7 @@ An interactive **Cyberpunk 2077–inspired 3D tactical map of Singapore** render
 | Click Cluster Hub (`xN`) | Smoothly fly in and split the cluster into individual `NETCAM` cameras |
 | Click Camera / Station / Building | Inspect live feed, interchange lines, or building height in the bottom-right panel |
 | `(i)` icon (bottom-right) | Open **DATA SOURCES // CREDITS** overlay |
+| `HD` / `ECO` pill (top-right) | Switch between full `137K`-building HD mode and lightweight `ECO` LOD (auto-enabled on software WebGL / low-FPS devices) |
 
 ---
 

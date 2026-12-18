@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import type { CameraMode, MapMode } from '../map/constants';
+import type { PerfTier } from '../map/perfProfile';
 import { searchSingaporeLocations, type SgLocationResult } from '../services/geocoder';
 
 interface TopBarProps {
@@ -17,6 +18,9 @@ interface TopBarProps {
   onToggleCamera: () => void;
   mapMode: MapMode;
   onSetMapMode: (mode: MapMode) => void;
+  perfTier: PerfTier;
+  perfReason: string;
+  onTogglePerfTier: () => void;
   onSelectSearchResult: (result: SgLocationResult) => void;
   isDrawerOpen: boolean;
   onToggleDrawer: () => void;
@@ -29,6 +33,9 @@ export function TopBar({
   onToggleCamera,
   mapMode,
   onSetMapMode,
+  perfTier,
+  perfReason,
+  onTogglePerfTier,
   onSelectSearchResult,
   isDrawerOpen,
   onToggleDrawer,
@@ -305,9 +312,26 @@ export function TopBar({
           </span>
         </button>
 
-        <div className="hidden lg:flex cp-panel h-8 px-2.5 items-center gap-2.5 font-mono-tech text-xs">
+        <div className="hidden lg:flex cp-panel h-8 px-2.5 items-center gap-2 font-mono-tech text-xs">
           <span style={{ color: 'var(--hud-muted)' }}>{sgtTime} SGT</span>
           <span style={{ color: 'var(--hud-accent-2)' }}>{fps} FPS</span>
+          <button
+            type="button"
+            onClick={onTogglePerfTier}
+            className="px-1.5 py-0.5 text-[10px] tracking-wider uppercase border transition-colors cursor-pointer"
+            style={{
+              borderColor:
+                perfTier === 'eco'
+                  ? 'rgba(245, 163, 26, 0.55)'
+                  : 'var(--hud-border)',
+              backgroundColor:
+                perfTier === 'eco' ? 'rgba(245, 163, 26, 0.14)' : 'transparent',
+              color: perfTier === 'eco' ? '#f5b84c' : 'var(--hud-muted)',
+            }}
+            title={`Renderer: ${perfTier.toUpperCase()} (${perfReason}). Click to switch HD / ECO mode.`}
+          >
+            {perfTier === 'eco' ? 'ECO' : 'HD'}
+          </button>
         </div>
       </div>
     </header>

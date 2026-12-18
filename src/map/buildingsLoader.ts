@@ -12,6 +12,82 @@ export interface BinaryBuildingsDataset {
   bases: Uint16Array;
 }
 
+export interface BuildingsGpuPayload {
+  gpuData: Record<string, unknown>;
+  sourceIndices: Uint32Array | null;
+  polygonCount: number;
+}
+
+export function buildBuildingsGpuData(
+  ds: BinaryBuildingsDataset,
+  minHeightMeters = 0,
+): BuildingsGpuPayload {
+  if (minHeightMeters <= 0) {
+    return {
+      polygonCount: ds.polygonCount,
+      sourceIndices: null,
+      gpuData: {
+        length: ds.polygonCount,
+        startIndices: ds.startIndices,
+        attributes: {
+          getPolygon: { value: ds.positions, size: 3 },
+          getElevation: { value: ds.elevations, size: 1 },
+          getFillColor: { value: ds.colors, size: 4, normalized: true },
+        },
+      },
+    };
+  }
+
+  let keptPolys = 0;
+  let keptVerts = 0;
+  for (let p = 0; p < ds.polygonCount; p++) {
+    if (ds.heights[p] >= minHeightMeters) {
+      keptPolys += 1;
+      keptVerts += ds.startIndices[p + 1] - ds.startIndices[p];
+    }
+  }
+
+  const startIndices = new Uint32Array(keptPolys + 1);
+  const positions = new Float32Array(keptVerts * 3);
+  const elevations = new Float32Array(keptVerts);
+  const colors = new Uint8Array(keptVerts * 4);
+  const sourceIndices = new Uint32Array(keptPolys);
+
+  let outPoly = 0;
+  let outVert = 0;
+
+  for (let p = 0; p < ds.polygonCount; p++) {
+    if (ds.heights[p] < minHeightMeters) continue;
+    const vStart = ds.startIndices[p];
+    const vEnd = ds.startIndices[p + 1];
+    const count = vEnd - vStart;
+
+    startIndices[outPoly] = outVert;
+    sourceIndices[outPoly] = p;
+    outPoly += 1;
+
+    positions.set(ds.positions.subarray(vStart * 3, vEnd * 3), outVert * 3);
+    elevations.set(ds.elevations.subarray(vStart, vEnd), outVert);
+    colors.set(ds.colors.subarray(vStart * 4, vEnd * 4), outVert * 4);
+    outVert += count;
+  }
+  startIndices[outPoly] = outVert;
+
+  return {
+    polygonCount: keptPolys,
+    sourceIndices,
+    gpuData: {
+      length: keptPolys,
+      startIndices,
+      attributes: {
+        getPolygon: { value: positions, size: 3 },
+        getElevation: { value: elevations, size: 1 },
+        getFillColor: { value: colors, size: 4, normalized: true },
+      },
+    },
+  };
+}
+
 export async function loadSgBuildingsBinary(
   signal?: AbortSignal,
 ): Promise<BinaryBuildingsDataset> {

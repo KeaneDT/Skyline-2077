@@ -19,6 +19,7 @@ import {
   type MapMode,
   type MrtLineFilter,
 } from './map/constants';
+import { detectInitialPerfProfile, type PerfTier } from './map/perfProfile';
 import { SKYLINE_THEME } from './map/themes';
 import { fetchNetcamCameras, type NetcamCamera } from './services/cctvService';
 import type { SgLocationResult } from './services/geocoder';
@@ -36,6 +37,10 @@ export default function App() {
   const mapRef = useRef<MapCanvasHandle | null>(null);
   const [cameraMode, setCameraMode] = useState<CameraMode>('isometric');
   const [mapMode, setMapMode] = useState<MapMode>('city');
+  const [initialGpu] = useState(() => detectInitialPerfProfile());
+  const [perfTier, setPerfTier] = useState<PerfTier>(() => initialGpu.tier);
+  const [perfReason, setPerfReason] = useState(() => initialGpu.reason);
+  const userPinnedPerfRef = useRef(false);
   const [mrtLineFilter, setMrtLineFilter] = useState<MrtLineFilter>('ALL');
   const [layers, setLayers] = useState<LayerVisibilityState>(DEFAULT_LAYERS);
   const [isDrawerOpen, setIsDrawerOpen] = useState(true);
@@ -225,6 +230,7 @@ export default function App() {
         ref={mapRef}
         cameraMode={cameraMode}
         mapMode={mapMode}
+        perfTier={perfTier}
         mrtLineFilter={mrtLineFilter}
         layers={layers}
         weatherTimeline={weatherTimeline}
@@ -240,6 +246,11 @@ export default function App() {
         onSelectIntel={setSelectedIntel}
         onFpsChange={setFps}
         onBuildingsLoadingChange={setIsBuildingsLoading}
+        onAutoEcoTrigger={(reason) => {
+          if (userPinnedPerfRef.current) return;
+          setPerfTier('eco');
+          setPerfReason(reason);
+        }}
       />
 
       {/* Scanlines always enabled */}
@@ -253,6 +264,16 @@ export default function App() {
         onToggleCamera={toggleCameraMode}
         mapMode={mapMode}
         onSetMapMode={setMapMode}
+        perfTier={perfTier}
+        perfReason={perfReason}
+        onTogglePerfTier={() => {
+          userPinnedPerfRef.current = true;
+          setPerfTier((prev) => {
+            const next = prev === 'high' ? 'eco' : 'high';
+            setPerfReason(`Manual ${next.toUpperCase()} override (${initialGpu.renderer})`);
+            return next;
+          });
+        }}
         onSelectSearchResult={handleSelectSearchResult}
         isDrawerOpen={isDrawerOpen}
         onToggleDrawer={() => setIsDrawerOpen((v) => !v)}

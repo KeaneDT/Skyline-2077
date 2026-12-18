@@ -27,8 +27,10 @@ import maplibregl, {
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import {
+  buildBuildingsGpuData,
   loadSgBuildingsBinary,
   type BinaryBuildingsDataset,
+  type BuildingsGpuPayload,
 } from '../map/buildingsLoader';
 import {
   createChangiFlightSystem,
@@ -92,6 +94,7 @@ import {
   type NetcamLinkBeam,
   type NetcamRenderNode,
 } from '../map/netcamClusters';
+import { getPerfConfig, type PerfTier } from '../map/perfProfile';
 import { VolumetricCloudsLayer } from '../map/volumetricCloudsLayer';
 import type { NetcamCamera } from '../services/cctvService';
 import type { LtaIncident } from '../services/ltaService';
@@ -137,6 +140,7 @@ export interface MapCanvasHandle {
 interface MapCanvasProps {
   cameraMode: CameraMode;
   mapMode: MapMode;
+  perfTier: PerfTier;
   mrtLineFilter: MrtLineFilter;
   layers: LayerVisibilityState;
   weatherTimeline: WeatherTimeline | null;
@@ -148,6 +152,7 @@ interface MapCanvasProps {
   onSelectIntel: (intel: SelectedIntel | null) => void;
   onFpsChange: (fps: number) => void;
   onBuildingsLoadingChange?: (loading: boolean) => void;
+  onAutoEcoTrigger?: (reason: string) => void;
 }
 
 const MRT_COLOR_LOOKUP = new Map(MRT_LINE_META.map((m) => [m.code, m.color]));
@@ -180,6 +185,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     {
       cameraMode,
       mapMode,
+      perfTier,
       mrtLineFilter,
       layers,
       weatherTimeline,
@@ -191,6 +197,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       onSelectIntel,
       onFpsChange,
       onBuildingsLoadingChange,
+      onAutoEcoTrigger,
     },
     ref,
   ) {
@@ -198,7 +205,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     const mapRef = useRef<MapLibreMap | null>(null);
     const overlayRef = useRef<MapboxOverlay | null>(null);
     const datasetRef = useRef<BinaryBuildingsDataset | null>(null);
-    const gpuDataRef = useRef<Record<string, unknown> | null>(null);
+    const fullBuildingsRef = useRef<BuildingsGpuPayload | null>(null);
+    const ecoBuildingsRef = useRef<BuildingsGpuPayload | null>(null);
     const infraRef = useRef<SgInfraDataset | null>(null);
     const landmarksStaticRef = useRef<StaticLandmarksData | null>(null);
     const landmarkAnimRef = useRef<LandmarkAnimator | null>(null);
@@ -215,10 +223,12 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     const selectedDistrictIdRef = useRef<string | number | null>(null);
     const elevationScaleRef = useRef<number>(cameraMode === 'isometric' ? 1 : 0);
     const isLoadedRef = useRef(false);
+    const isBuildingsLoadingRef = useRef(true);
 
     const layersRef = useRef(layers);
     const cameraModeRef = useRef(cameraMode);
     const mapModeRef = useRef(mapMode);
+    const perfTierRef = useRef(perfTier);
     const mrtLineFilterRef = useRef(mrtLineFilter);
     const weatherTimelineRef = useRef(weatherTimeline);
     const weatherPlayheadRef = useRef(weatherPlayhead);
@@ -228,6 +238,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     layersRef.current = layers;
     cameraModeRef.current = cameraMode;
     mapModeRef.current = mapMode;
+    perfTierRef.current = perfTier;
     mrtLineFilterRef.current = mrtLineFilter;
     weatherTimelineRef.current = weatherTimeline;
     weatherPlayheadRef.current = weatherPlayhead;
@@ -240,12 +251,14 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       onSelectIntel,
       onFpsChange,
       onBuildingsLoadingChange,
+      onAutoEcoTrigger,
     });
     callbacksRef.current = {
       onTelemetryChange,
       onSelectIntel,
       onFpsChange,
       onBuildingsLoadingChange,
+      onAutoEcoTrigger,
     };
 
     const composeOverlayLayers = () => {
@@ -254,6 +267,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
 
       const curLayers = layersRef.current;
       const curMode = mapModeRef.current;
+      const perfCfg = getPerfConfig(perfTierRef.current);
       const infra = infraRef.current;
       const lmAnim = landmarkAnimRef.current;
       const flights = changiFlightsRef.current;
@@ -369,20 +383,24 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
 
         // Scheduled Changi Airport flights (taxiways W/E -> Runways 02L/02C -> climb/approach)
         if (flights) {
+          if (perfCfg.showChangiShadows) {
+            nextLayers.push(
+              new SolidPolygonLayer({
+                id: 'sg-changi-shadows',
+                data: flights.shadows,
+                filled: true,
+                extruded: false,
+                getPolygon: (d: ChangiShadowQuad) => d.ring,
+                getFillColor: [2, 4, 10, 120],
+                updateTriggers: {
+                  getPolygon: tick,
+                },
+                pickable: false,
+                beforeId: 'road-labels',
+              } as never),
+            );
+          }
           nextLayers.push(
-            new SolidPolygonLayer({
-              id: 'sg-changi-shadows',
-              data: flights.shadows,
-              filled: true,
-              extruded: false,
-              getPolygon: (d: ChangiShadowQuad) => d.ring,
-              getFillColor: [2, 4, 10, 120],
-              updateTriggers: {
-                getPolygon: tick,
-              },
-              pickable: false,
-              beforeId: 'road-labels',
-            } as never),
             new PathLayer({
               id: 'sg-changi-trails',
               data: flights.trails,
@@ -465,6 +483,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
 
         // Localized 3D Cyber-Rain streaks strictly under active storm/rain cells
         if (
+          perfCfg.allowCyberRain &&
           cyberRain &&
           curLayers.weatherClouds &&
           curLayers.cyberRain &&
@@ -609,8 +628,6 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
               sizeMinPixels: 0,
               sizeMaxPixels: 64,
               pickable: true,
-              autoHighlight: true,
-              highlightColor: [255, 255, 255, 110],
               parameters: { depthCompare: 'always', depthWriteEnabled: false },
               updateTriggers: {
                 getPosition: netcamTick,
@@ -657,9 +674,14 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     const rebuildStaticLayers = (elevationScale: number) => {
       const curLayers = layersRef.current;
       const isMrt = mapModeRef.current === 'mrt';
+      const perfCfg = getPerfConfig(perfTierRef.current);
       const cityOpacity = isMrt ? 0.16 : 1.0;
       const infra = infraRef.current;
-      const gpuBuildings = gpuDataRef.current;
+      const buildingsPayload =
+        perfTierRef.current === 'eco'
+          ? ecoBuildingsRef.current
+          : fullBuildingsRef.current;
+      const gpuBuildings = buildingsPayload?.gpuData ?? null;
       const lmStatic = landmarksStaticRef.current;
 
       const zScale = Math.max(0.001, elevationScale);
@@ -681,7 +703,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
             opacity: cityOpacity,
             filled: true,
             stroked: true,
-            extruded: elevationScale > 0.04,
+            extruded: perfCfg.bioHexExtruded && elevationScale > 0.04,
             elevationScale,
             getPolygon: (d: BioHexCell) => d.ring,
             getElevation: (d: BioHexCell) => d.elevation,
@@ -702,7 +724,12 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       }
 
       // 2. Sun-offset bridge shadows & concrete plinths + piers
-      if (infra && curLayers.elevatedHighways && elevationScale > 0.05) {
+      if (
+        infra &&
+        curLayers.elevatedHighways &&
+        perfCfg.showBridgeDetails &&
+        elevationScale > 0.05
+      ) {
         staticLayers.push(
           new SolidPolygonLayer({
             id: 'sg-bridge-shadows',
@@ -965,11 +992,23 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       const abortController = new AbortController();
       callbacksRef.current.onBuildingsLoadingChange?.(true);
 
+      const initCfg = getPerfConfig(perfTierRef.current);
+      const initDpr =
+        typeof window !== 'undefined'
+          ? Math.min(window.devicePixelRatio || 1, initCfg.maxPixelRatio)
+          : 1;
+
       landmarksStaticRef.current = buildStaticLandmarks();
       landmarkAnimRef.current = createLandmarkAnimator();
       changiFlightsRef.current = createChangiFlightSystem();
       cyberRainRef.current = createCyberRainSystem();
       cloudsLayerRef.current = new VolumetricCloudsLayer();
+      cloudsLayerRef.current.setQuality({
+        fboScale: initCfg.cloudFboScale,
+        maxW: initCfg.cloudMaxW,
+        maxH: initCfg.cloudMaxH,
+        minIntervalMs: initCfg.cloudIntervalMs,
+      });
 
       const map = new maplibregl.Map({
         container,
@@ -982,13 +1021,17 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         maxZoom: 18.2,
         maxPitch: 60,
         maxBounds: SG_BOUNDS,
+        pixelRatio: initDpr,
         fadeDuration: 0,
         maxTileCacheSize: 1024,
         dragRotate: false,
         pitchWithRotate: false,
         touchPitch: false,
         renderWorldCopies: false,
-        canvasContextAttributes: { antialias: true },
+        canvasContextAttributes: {
+          antialias: initCfg.antialias,
+          powerPreference: 'high-performance',
+        },
         attributionControl: false,
       });
 
@@ -1081,15 +1124,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
           datasetRef.current = ds;
           infraRef.current = infra;
           mrtTrainsRef.current = mrtTrains;
-          gpuDataRef.current = {
-            length: ds.polygonCount,
-            startIndices: ds.startIndices,
-            attributes: {
-              getPolygon: { value: ds.positions, size: 3 },
-              getElevation: { value: ds.elevations, size: 1 },
-              getFillColor: { value: ds.colors, size: 4 },
-            },
-          };
+          fullBuildingsRef.current = buildBuildingsGpuData(ds, 0);
+          ecoBuildingsRef.current = buildBuildingsGpuData(ds, 18);
           infra.pulses.update(0, elevationScaleRef.current);
           landmarkAnimRef.current?.update(0, elevationScaleRef.current);
           changiFlightsRef.current?.update(0, elevationScaleRef.current);
@@ -1101,6 +1137,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
             console.error('Failed to load SG 3D datasets:', err);
           }
         } finally {
+          isBuildingsLoadingRef.current = false;
           callbacksRef.current.onBuildingsLoadingChange?.(false);
         }
       });
@@ -1301,9 +1338,19 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
             : undefined;
 
         const ds = datasetRef.current;
-        if (pick && pick.index >= 0 && ds && pick.index < ds.polygonCount) {
-          const height = ds.heights[pick.index];
-          const baseHeight = ds.bases[pick.index];
+        const activePayload =
+          perfTierRef.current === 'eco'
+            ? ecoBuildingsRef.current
+            : fullBuildingsRef.current;
+        const origIdx =
+          pick && pick.index >= 0 && activePayload && pick.index < activePayload.polygonCount
+            ? activePayload.sourceIndices
+              ? activePayload.sourceIndices[pick.index]
+              : pick.index
+            : -1;
+        if (origIdx >= 0 && ds && origIdx < ds.polygonCount) {
+          const height = ds.heights[origIdx];
+          const baseHeight = ds.bases[origIdx];
 
           targetSource?.setData({
             type: 'FeatureCollection',
@@ -1340,8 +1387,9 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         }
       });
 
-      // Lightweight 1Hz FPS sampler + ~30fps memoized dynamic animator + 144Hz NETCAM cluster springs
+      // Lightweight 1Hz FPS sampler + profile-adaptive dynamic animator + 144Hz NETCAM cluster springs
       let frames = 0;
+      let lowFpsStreak = 0;
       let lastFpsTs = performance.now();
       let lastAnimTs = performance.now();
       let lastNetcamTs = performance.now();
@@ -1354,11 +1402,30 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         if (now - lastFpsTs >= 1000) {
           const fps = Math.round((frames * 1000) / (now - lastFpsTs));
           callbacksRef.current.onFpsChange(fps);
+          if (
+            !document.hidden &&
+            document.hasFocus() &&
+            !isBuildingsLoadingRef.current &&
+            perfTierRef.current === 'high'
+          ) {
+            if (fps > 0 && fps < 12) {
+              lowFpsStreak += 1;
+              if (lowFpsStreak >= 4) {
+                lowFpsStreak = 0;
+                callbacksRef.current.onAutoEcoTrigger?.('SUSTAINED LOW FPS (<12)');
+              }
+            } else {
+              lowFpsStreak = 0;
+            }
+          } else {
+            lowFpsStreak = 0;
+          }
           frames = 0;
           lastFpsTs = now;
         }
 
         const isMrt = mapModeRef.current === 'mrt';
+        const perfCfg = getPerfConfig(perfTierRef.current);
         const infra = infraRef.current;
         const lmAnim = landmarkAnimRef.current;
         const flights = changiFlightsRef.current;
@@ -1409,11 +1476,14 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
             layersRef.current.trafficPulse) ||
             Boolean(lmAnim || flights || (wTimeline && layersRef.current.weatherClouds)));
         const shouldAnimateMrt = isMrt && Boolean(mrtTrains);
+        const skipAmbientWhileMoving =
+          perfTierRef.current === 'eco' && (map.isMoving() || map.isZooming());
 
         if (
           !document.hidden &&
+          !skipAmbientWhileMoving &&
           (shouldAnimateCity || shouldAnimateMrt) &&
-          now - lastAnimTs >= 33
+          now - lastAnimTs >= perfCfg.animIntervalMs
         ) {
           lastAnimTs = now;
           const elapsed = (now - startTime) / 1000;
@@ -1448,7 +1518,11 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
                 elevationScale: elevationScaleRef.current,
               });
 
-              if (layersRef.current.weatherClouds && layersRef.current.cyberRain) {
+              if (
+                perfCfg.allowCyberRain &&
+                layersRef.current.weatherClouds &&
+                layersRef.current.cyberRain
+              ) {
                 cyberRain?.update(
                   elapsed,
                   elevationScaleRef.current,
@@ -1557,10 +1631,24 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       return () => cancelAnimationFrame(animId);
     }, [cameraMode]);
 
-    // Sync MapLibre + deck.gl static layers across structural filter & MRT mode changes
+    // Sync MapLibre + deck.gl static layers across structural filter, MRT mode, & perfTier changes
     useEffect(() => {
       const map = mapRef.current;
       if (!map || !isLoadedRef.current) return;
+      const cfg = getPerfConfig(perfTier);
+      const nextDpr =
+        typeof window !== 'undefined'
+          ? Math.min(window.devicePixelRatio || 1, cfg.maxPixelRatio)
+          : 1;
+      if (typeof map.setPixelRatio === 'function') {
+        map.setPixelRatio(nextDpr);
+      }
+      cloudsLayerRef.current?.setQuality({
+        fboScale: cfg.cloudFboScale,
+        maxW: cfg.cloudMaxW,
+        maxH: cfg.cloudMaxH,
+        minIntervalMs: cfg.cloudIntervalMs,
+      });
       if (mapMode === 'mrt') {
         clearDistrictSelection(map);
         mrtTrainsRef.current?.update(performance.now() / 1000, mrtLineFilter);
@@ -1568,12 +1656,13 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       applyMapState(map, layers, mapMode, mrtLineFilter);
       rebuildStaticLayers(elevationScaleRef.current);
       map.triggerRepaint();
-    }, [layers, mapMode, mrtLineFilter]);
+    }, [layers, mapMode, mrtLineFilter, perfTier]);
 
     // Sync Phase 2 dynamic layers (Weather Timeline, Volumetric Clouds, NETCAM, Incidents) without rebuilding static 137k buildings
     useEffect(() => {
       const map = mapRef.current;
       if (!map || !isLoadedRef.current) return;
+      const cfg = getPerfConfig(perfTier);
       if (weatherTimeline && weatherTimeline.frames.length > 0) {
         const maxIdx = weatherTimeline.frames.length - 1;
         const clamped = Math.max(0, Math.min(maxIdx, weatherPlayhead));
@@ -1591,7 +1680,12 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
           windV: weatherTimeline.windV,
           elevationScale: elevationScaleRef.current,
         });
-        if (mapMode === 'city' && layers.weatherClouds && layers.cyberRain) {
+        if (
+          cfg.allowCyberRain &&
+          mapMode === 'city' &&
+          layers.weatherClouds &&
+          layers.cyberRain
+        ) {
           cyberRainRef.current?.update(
             performance.now() / 1000,
             elevationScaleRef.current,
@@ -1599,6 +1693,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
             weatherTimeline.windU,
             weatherTimeline.windV,
           );
+        } else {
+          cyberRainRef.current?.update(performance.now() / 1000, 0, [], 0, 0);
         }
       } else {
         cloudsLayerRef.current?.setState({
@@ -1622,7 +1718,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       }
       composeOverlayLayers();
       map.triggerRepaint();
-    }, [weatherTimeline, weatherPlayhead, netcams, selectedNetcamId, ltaIncidents, mapMode, layers.weatherClouds, layers.cyberRain, layers.netcamCctv, layers.trafficIncidents]);
+    }, [weatherTimeline, weatherPlayhead, netcams, selectedNetcamId, ltaIncidents, mapMode, perfTier, layers.weatherClouds, layers.cyberRain, layers.netcamCctv, layers.trafficIncidents]);
 
     return (
       <div
