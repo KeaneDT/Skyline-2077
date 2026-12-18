@@ -1,0 +1,9 @@
+name = "skyline-lta-proxy"
+main = "src/index.ts"
+compatibility_date = "2025-12-01"
+
+[vars]
+# Replace or append your exact GitHub Pages origin (e.g. "https://your-username.github.io,http://localhost:5173")
+# Avoid wildcard origins in production so external sites cannot consume your LTA quota.
+ALLOWED_ORIGINS = "http://localhost:5173"
+CACHE_TTL_SECONDS = "120"

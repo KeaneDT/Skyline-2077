@@ -1,0 +1,26 @@
+# Dependencies & build output
+node_modules
+dist
+dist-ssr
+*.local
+*.tsbuildinfo
+
+# Environment secrets & credentials — NEVER commit real API keys to GitHub
+.env
+.env.*
+!.env.example
+.dev.vars
+worker/.dev.vars
+worker/.wrangler
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.secret
+*credentials*.json
+
+# Editor / OS junk
+.DS_Store
+Thumbs.db
+*.log
