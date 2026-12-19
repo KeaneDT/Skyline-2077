@@ -1216,22 +1216,6 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
             }));
 
             clearDistrictSelection(map);
-            const targetSource = map.getSource('target-marker') as
-              | GeoJSONSource
-              | undefined;
-            targetSource?.setData({
-              type: 'FeatureCollection',
-              features: [
-                {
-                  type: 'Feature',
-                  properties: {},
-                  geometry: {
-                    type: 'Point',
-                    coordinates: stCoords,
-                  },
-                },
-              ],
-            });
 
             callbacksRef.current.onSelectIntel({
               title: stProps.name ?? 'MRT STATION',
@@ -1294,16 +1278,6 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
 
             if (node.kind === 'single' && node.camera) {
               const cam = node.camera;
-              targetSource?.setData({
-                type: 'FeatureCollection',
-                features: [
-                  {
-                    type: 'Feature',
-                    properties: {},
-                    geometry: { type: 'Point', coordinates: [cam.lng, cam.lat] },
-                  },
-                ],
-              });
               callbacksRef.current.onSelectIntel({
                 title: `NETCAM // ${cam.id}`,
                 subtitle: cam.expressway,
@@ -1322,16 +1296,6 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
           }
           if (sensorPick.layer?.id === 'sg-lta-incidents') {
             const inc = sensorPick.object as LtaIncident;
-            targetSource?.setData({
-              type: 'FeatureCollection',
-              features: [
-                {
-                  type: 'Feature',
-                  properties: {},
-                  geometry: { type: 'Point', coordinates: [inc.lng, inc.lat] },
-                },
-              ],
-            });
             callbacksRef.current.onSelectIntel({
               title: `ALERT // ${inc.type}`,
               subtitle: 'LTA TRAFFIC TELEMETRY',
@@ -1373,20 +1337,6 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         if (origIdx >= 0 && ds && origIdx < ds.polygonCount) {
           const height = ds.heights[origIdx];
           const baseHeight = ds.bases[origIdx];
-
-          targetSource?.setData({
-            type: 'FeatureCollection',
-            features: [
-              {
-                type: 'Feature',
-                properties: {},
-                geometry: {
-                  type: 'Point',
-                  coordinates: [e.lngLat.lng, e.lngLat.lat],
-                },
-              },
-            ],
-          });
 
           callbacksRef.current.onSelectIntel({
             title: `STRUCTURE // ${height}M`,

@@ -514,34 +514,34 @@ function buildPulseSystem(rawRoutes: RawFlowRoute[]): PulseSystem {
 
   for (let i = 0; i < routes.length; i++) {
     const r = routes[i];
-    const perRoute = r.totalDist > 750 ? 2 : 1;
+    const perRoute = Math.min(12, Math.max(2, Math.round(r.totalDist / 260)));
     for (let j = 0; j < perRoute; j++) {
       assignments.push({
         routeIdx: i,
-        phase: ((i * 0.37 + j * 0.51) % 1 + 1) % 1,
-        speedMps: 20 + ((i * 7 + j * 13) % 14),
+        phase: ((i * 0.6180339 + j * 0.381966) % 1 + 1) % 1,
+        speedMps: 24 + ((i * 7 + j * 13) % 22),
         dir: j % 2 === 0 ? 1 : -1,
       });
     }
   }
 
-  // 2 pre-allocated segments per vehicle: bright leading core (14m) + softer trailing wake (26m)
+  // 2 pre-allocated segments per vehicle: bright leading core (18m) + softer trailing wake (44m)
   const segments: TrafficStreakSegment[] = [];
   for (let i = 0; i < assignments.length; i++) {
-    const isWarmAccent = i % 5 === 0;
+    const isWarmAccent = i % 4 === 0;
     const coreColor: [number, number, number, number] = isWarmAccent
-      ? [226, 128, 108, 220]
-      : [128, 220, 246, 225];
+      ? [235, 118, 98, 232]
+      : [122, 224, 250, 235];
     const wakeColor: [number, number, number, number] = isWarmAccent
-      ? [184, 88, 76, 85]
-      : [78, 168, 204, 85];
+      ? [188, 78, 70, 95]
+      : [72, 168, 212, 95];
 
     segments.push(
       {
         source: [0, 0, 0],
         target: [0, 0, 0],
         color: coreColor,
-        width: 2.2,
+        width: 2.3,
       },
       {
         source: [0, 0, 0],
@@ -559,8 +559,8 @@ function buildPulseSystem(rawRoutes: RawFlowRoute[]): PulseSystem {
       let progress = ((a.phase + (timeSec * a.speedMps) / r.totalDist) % 1 + 1) % 1;
       if (a.dir === -1) progress = 1 - progress;
       const dHead = progress * r.totalDist;
-      const dMid = dHead - a.dir * 14;
-      const dTail = dHead - a.dir * 38;
+      const dMid = dHead - a.dir * 18;
+      const dTail = dHead - a.dir * 44;
 
       const pHead = sampleRouteAt(r, dHead, elevationScale);
       const pMid = sampleRouteAt(r, dMid, elevationScale);

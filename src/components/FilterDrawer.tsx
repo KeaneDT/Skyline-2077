@@ -2,10 +2,18 @@ import type { ReactNode } from 'react';
 import { Navigation, Radio } from 'lucide-react';
 import {
   DATATERMS,
+  type DatatermCategory,
   type DatatermPreset,
   type LayerVisibilityState,
   type MapMode,
 } from '../map/constants';
+
+const DATATERM_GROUPS: Array<{ key: DatatermCategory; label: string }> = [
+  { key: 'PERSONAL', label: 'PERSONAL' },
+  { key: 'LANDMARKS', label: 'LANDMARKS' },
+  { key: 'DISTRICTS', label: 'DISTRICTS' },
+  { key: 'NATURE', label: 'NATURE & GRID' },
+];
 
 interface FilterDrawerProps {
   isOpen: boolean;
@@ -180,31 +188,50 @@ export function FilterDrawer({
           </span>
         </div>
 
-        <div className="p-1.5 flex-1 overflow-y-auto cp-scroll flex flex-col gap-0.5">
-          {DATATERMS.map((preset) => {
-            const isActive = activeDatatermId === preset.id;
+        <div className="p-1.5 flex-1 overflow-y-auto cp-scroll flex flex-col gap-1.5">
+          {DATATERM_GROUPS.map((grp) => {
+            const items = DATATERMS.filter((p) => p.category === grp.key);
+            if (items.length === 0) return null;
             return (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => onSelectDataterm(preset)}
-                className="w-full flex items-center justify-between px-2 py-1 text-left text-xs tracking-wider uppercase transition-colors duration-150 border cursor-pointer"
-                style={{
-                  backgroundColor: isActive
-                    ? 'rgba(255,255,255,0.07)'
-                    : 'transparent',
-                  borderColor: isActive ? 'var(--hud-accent)' : 'transparent',
-                  color: isActive ? 'var(--hud-text)' : 'var(--hud-muted)',
-                }}
-              >
-                <span className="font-semibold truncate">{preset.label}</span>
-                <span
-                  className="font-mono-tech text-[10px] ml-2 shrink-0"
-                  style={{ color: 'var(--hud-accent-2)' }}
+              <div key={grp.key} className="flex flex-col gap-0.5">
+                <div
+                  className="px-2 pt-0.5 pb-0.5 font-mono-tech text-[9px] tracking-[0.18em] uppercase border-b border-white/10"
+                  style={{
+                    color:
+                      grp.key === 'PERSONAL'
+                        ? 'var(--hud-accent-2)'
+                        : 'var(--hud-muted)',
+                  }}
                 >
-                  {preset.code}
-                </span>
-              </button>
+                  {grp.label}
+                </div>
+                {items.map((preset) => {
+                  const isActive = activeDatatermId === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => onSelectDataterm(preset)}
+                      className="w-full flex items-center justify-between px-2 py-1 text-left text-xs tracking-wider uppercase transition-colors duration-150 border cursor-pointer"
+                      style={{
+                        backgroundColor: isActive
+                          ? 'rgba(255,255,255,0.07)'
+                          : 'transparent',
+                        borderColor: isActive ? 'var(--hud-accent)' : 'transparent',
+                        color: isActive ? 'var(--hud-text)' : 'var(--hud-muted)',
+                      }}
+                    >
+                      <span className="font-semibold truncate">{preset.label}</span>
+                      <span
+                        className="font-mono-tech text-[10px] ml-2 shrink-0"
+                        style={{ color: 'var(--hud-accent-2)' }}
+                      >
+                        {preset.code}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             );
           })}
         </div>

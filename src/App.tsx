@@ -342,6 +342,7 @@ export default function App() {
         onToggleDrawer={() => setIsDrawerOpen((v) => !v)}
         isBuildingsLoading={isBuildingsLoading}
         fps={fps}
+        hideKeyboardHints={wallpaperMode}
       />
 
       <FilterDrawer

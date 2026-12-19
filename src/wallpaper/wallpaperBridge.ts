@@ -1,16 +1,7 @@
-import type { CameraMode, MapMode } from '../map/constants';
-
-export type WallpaperVistaId =
-  | 'marina-bay'
-  | 'gardens-flyer'
-  | 'marina-barrage'
-  | 'sports-hub'
-  | 'changi'
-  | 'uss'
-  | 'overview';
+import { DATATERMS, type CameraMode, type MapMode } from '../map/constants';
 
 export interface WallpaperSettings {
-  vista: WallpaperVistaId;
+  vista: string;
   mapMode: MapMode;
   cameraMode: CameraMode;
   weatherClouds: boolean;
@@ -26,7 +17,7 @@ export const DEFAULT_WALLPAPER_SETTINGS: WallpaperSettings = {
   weatherClouds: true,
   trafficPulse: true,
   quality: 'auto',
-  targetFps: 24,
+  targetFps: 30,
 };
 
 interface WallpaperPropValue<T> {
@@ -57,15 +48,7 @@ declare global {
   }
 }
 
-const VALID_VISTAS = new Set<WallpaperVistaId>([
-  'marina-bay',
-  'gardens-flyer',
-  'marina-barrage',
-  'sports-hub',
-  'changi',
-  'uss',
-  'overview',
-]);
+const VALID_VISTAS = new Set<string>(DATATERMS.map((d) => d.id));
 
 export function isWallpaperMode(): boolean {
   if (import.meta.env.VITE_WALLPAPER === '1') return true;
@@ -89,8 +72,8 @@ export function subscribeWallpaperProperties(
   const listener: WallpaperPropertyListener = {
     applyUserProperties(props) {
       const patch: Partial<WallpaperSettings> = {};
-      if (props.vista && VALID_VISTAS.has(props.vista.value as WallpaperVistaId)) {
-        patch.vista = props.vista.value as WallpaperVistaId;
+      if (props.vista && VALID_VISTAS.has(props.vista.value)) {
+        patch.vista = props.vista.value;
       }
       if (
         props.map_mode &&

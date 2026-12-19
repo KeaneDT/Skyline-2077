@@ -18,7 +18,7 @@ export interface CyberRainSystem {
   ) => void;
 }
 
-const MAX_RAIN_STREAKS = 720;
+const MAX_RAIN_STREAKS = 560;
 // Matches VolumetricCloudsLayer Z_BASE exactly so rain shafts emerge directly from cloud undersides
 const CLOUD_BASE_Z = 680;
 const M_PER_DEG_LON = 111320;
@@ -82,10 +82,10 @@ export function createCyberRainSystem(): CyberRainSystem {
       const baseLon = cell.lon + ((r1 - 0.5) * 720) / M_PER_DEG_LON;
       const baseLat = cell.lat + ((r2 - 0.5) * 700) / M_PER_DEG_LAT;
 
-      const speed = 0.70 + Math.pow(cell.intensity, 1.4) * 1.45 + r3 * 0.28;
+      const speed = 1.55 + Math.pow(cell.intensity, 1.25) * 1.85 + r3 * 0.45;
       const phase = ((timeSec * speed + r3) % 1 + 1) % 1;
       const zTop = (1 - phase) * CLOUD_BASE_Z * elevationScale;
-      const lenM = (16 + Math.pow(cell.intensity, 1.3) * 38) * elevationScale;
+      const lenM = (46 + Math.pow(cell.intensity, 1.15) * 84) * elevationScale;
       const zBot = Math.max(0, zTop - lenM);
 
       const topOffLon = (slantX * (zTop / CLOUD_BASE_Z)) / M_PER_DEG_LON;

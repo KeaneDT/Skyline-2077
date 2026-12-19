@@ -29,10 +29,13 @@ export const MRT_LINE_META: MrtLineMeta[] = [
   { code: 'LRT', label: 'LRT', fullName: 'Light Rail Systems', color: '#8598aa' },
 ];
 
+export type DatatermCategory = 'PERSONAL' | 'LANDMARKS' | 'DISTRICTS' | 'NATURE';
+
 export interface DatatermPreset {
   id: string;
   label: string;
   code: string;
+  category: DatatermCategory;
   center: [number, number];
   zoom: number;
 }
@@ -80,11 +83,13 @@ export const INITIAL_VIEW = {
   bearing: CAMERA_MODES.isometric.bearing,
 };
 
-export const DATATERMS: DatatermPreset[] = [
+const PUBLIC_DATATERMS: DatatermPreset[] = [
+  // LANDMARKS
   {
     id: 'marina-bay',
     label: 'MARINA BAY // CBD',
     code: 'DT-01',
+    category: 'LANDMARKS',
     center: [103.8545, 1.2835],
     zoom: 14.3,
   },
@@ -92,6 +97,7 @@ export const DATATERMS: DatatermPreset[] = [
     id: 'gardens-flyer',
     label: 'GARDENS & FLYER',
     code: 'DT-02',
+    category: 'LANDMARKS',
     center: [103.8632, 1.2852],
     zoom: 15.2,
   },
@@ -99,6 +105,7 @@ export const DATATERMS: DatatermPreset[] = [
     id: 'marina-barrage',
     label: 'MARINA BARRAGE',
     code: 'DT-03',
+    category: 'LANDMARKS',
     center: [103.8712, 1.2808],
     zoom: 15.6,
   },
@@ -106,6 +113,7 @@ export const DATATERMS: DatatermPreset[] = [
     id: 'sports-hub',
     label: 'SPORTS HUB // STADIUM',
     code: 'DT-04',
+    category: 'LANDMARKS',
     center: [103.8743, 1.303],
     zoom: 15.0,
   },
@@ -113,55 +121,65 @@ export const DATATERMS: DatatermPreset[] = [
     id: 'changi',
     label: 'CHANGI // JEWEL',
     code: 'DT-05',
+    category: 'LANDMARKS',
     center: [103.9895, 1.356],
     zoom: 13.8,
   },
   {
-    id: 'mandai-zoo',
-    label: 'MANDAI // ZOO',
-    code: 'DT-06',
-    center: [103.7918, 1.4038],
-    zoom: 14.9,
-  },
-  {
     id: 'uss',
     label: 'UNIVERSAL STUDIOS',
-    code: 'DT-07',
+    code: 'DT-06',
+    category: 'LANDMARKS',
     center: [103.8228, 1.2546],
     zoom: 16.0,
   },
+  // DISTRICTS
   {
     id: 'orchard',
     label: 'ORCHARD CORRIDOR',
-    code: 'DT-08',
+    code: 'DT-07',
+    category: 'DISTRICTS',
     center: [103.835, 1.304],
     zoom: 14.6,
   },
   {
     id: 'chinatown',
     label: 'CHINATOWN // DUXTON',
-    code: 'DT-09',
+    code: 'DT-08',
+    category: 'DISTRICTS',
     center: [103.8425, 1.2795],
     zoom: 14.8,
   },
   {
     id: 'tampines',
     label: 'TAMPINES HUB',
-    code: 'DT-10',
+    code: 'DT-09',
+    category: 'DISTRICTS',
     center: [103.943, 1.3535],
     zoom: 14.4,
   },
   {
     id: 'jurong-lake',
     label: 'JURONG LAKE',
-    code: 'DT-11',
+    code: 'DT-10',
+    category: 'DISTRICTS',
     center: [103.742, 1.3335],
     zoom: 14.3,
+  },
+  // NATURE & GRID
+  {
+    id: 'mandai-zoo',
+    label: 'MANDAI // ZOO',
+    code: 'DT-11',
+    category: 'NATURE',
+    center: [103.7918, 1.4038],
+    zoom: 14.9,
   },
   {
     id: 'macritchie',
     label: 'MACRITCHIE // RESERVE',
     code: 'DT-12',
+    category: 'NATURE',
     center: [103.818, 1.345],
     zoom: 13.7,
   },
@@ -169,6 +187,7 @@ export const DATATERMS: DatatermPreset[] = [
     id: 'east-coast',
     label: 'EAST COAST PARK',
     code: 'DT-13',
+    category: 'NATURE',
     center: [103.916, 1.302],
     zoom: 14.1,
   },
@@ -176,6 +195,7 @@ export const DATATERMS: DatatermPreset[] = [
     id: 'sentosa',
     label: 'SENTOSA COVE',
     code: 'DT-14',
+    category: 'NATURE',
     center: [103.8285, 1.2495],
     zoom: 14.3,
   },
@@ -183,7 +203,26 @@ export const DATATERMS: DatatermPreset[] = [
     id: 'overview',
     label: 'ISLAND OVERVIEW',
     code: 'DT-00',
+    category: 'NATURE',
     center: [103.82, 1.352],
     zoom: 11.2,
   },
+];
+
+const PERSONAL_DATATERMS: DatatermPreset[] =
+  typeof __SKYLINE_PERSONAL_DATATERMS__ !== 'undefined' &&
+  Array.isArray(__SKYLINE_PERSONAL_DATATERMS__)
+    ? (__SKYLINE_PERSONAL_DATATERMS__ as DatatermPreset[]).filter(
+        (d) =>
+          d &&
+          typeof d.id === 'string' &&
+          typeof d.label === 'string' &&
+          Array.isArray(d.center) &&
+          d.center.length === 2,
+      )
+    : [];
+
+export const DATATERMS: DatatermPreset[] = [
+  ...PERSONAL_DATATERMS,
+  ...PUBLIC_DATATERMS,
 ];

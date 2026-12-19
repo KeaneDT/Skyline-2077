@@ -5,6 +5,9 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss()],
+  define: {
+    __SKYLINE_PERSONAL_DATATERMS__: '[]',
+  },
   server: {
     proxy: {
       '/mss-radar': {

@@ -3,6 +3,7 @@ node_modules
 dist
 dist-ssr
 dist-wallpaper
+personal-dataterms.local.json
 *.local
 *.tsbuildinfo
 

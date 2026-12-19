@@ -34,6 +34,14 @@ const FORBIDDEN_FILE_PATTERNS = [
 const FORBIDDEN_GIT_PATTERNS = [
   ...FORBIDDEN_FILE_PATTERNS,
   /\.tsbuildinfo$/i,
+  /^personal-dataterms\.local\.json$/i,
+];
+
+const PRIVATE_GIT_ONLY_PATTERNS = [
+  {
+    name: 'Personal postal code / local dataterm leaked',
+    regex: /\b652289\b/g,
+  },
 ];
 
 const SECRET_RULES = [
@@ -125,7 +133,7 @@ if (fs.existsSync(distAssetsDir)) {
     scannedDistFiles += 1;
     const full = path.join(distAssetsDir, file);
     const content = fs.readFileSync(full, 'utf8');
-    for (const rule of SECRET_RULES) {
+    for (const rule of [...SECRET_RULES, ...PRIVATE_GIT_ONLY_PATTERNS]) {
       rule.regex.lastIndex = 0;
       const match = rule.regex.exec(content);
       if (match) {
@@ -148,6 +156,20 @@ if (fs.existsSync(path.join(ROOT, '.git'))) {
     }
     if (rel.startsWith('dist/') || rel.startsWith('node_modules/')) {
       findings.push(`TRACKED BUILD/DEPENDENCY DIR IN GIT: ${rel}`);
+    }
+    const ext = path.posix.extname(rel).toLowerCase();
+    if (
+      rel !== 'scripts/check-secrets.mjs' &&
+      TEXT_EXTENSIONS.has(ext) &&
+      fs.existsSync(path.join(ROOT, rel))
+    ) {
+      const content = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+      for (const rule of PRIVATE_GIT_ONLY_PATTERNS) {
+        rule.regex.lastIndex = 0;
+        if (rule.regex.test(content)) {
+          findings.push(`GIT-TRACKED (${rule.name}): ${rel}`);
+        }
+      }
     }
   }
 }

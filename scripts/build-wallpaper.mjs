@@ -16,7 +16,23 @@ if (fs.existsSync(PREVIEW_SRC)) {
   fs.copyFileSync(PREVIEW_SRC, PREVIEW_DEST);
 }
 
-// 2. Write lean Wallpaper Engine project.json (private local web wallpaper, zero extra chrome)
+// Load optional gitignored personal dataterms strictly for private local Wallpaper Engine project.json
+let personalVistaOptions = [];
+const personalPath = path.join(ROOT, 'personal-dataterms.local.json');
+if (fs.existsSync(personalPath)) {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(personalPath, 'utf8'));
+    if (Array.isArray(parsed)) {
+      personalVistaOptions = parsed
+        .filter((d) => d && typeof d.id === 'string' && typeof d.label === 'string')
+        .map((d) => ({ label: d.label, value: d.id }));
+    }
+  } catch {
+    personalVistaOptions = [];
+  }
+}
+
+// 2. Write lean Wallpaper Engine project.json (private local web wallpaper)
 const project = {
   file: 'index.html',
   general: {
@@ -35,6 +51,7 @@ const project = {
         type: 'combo',
         value: 'marina-bay',
         options: [
+          ...personalVistaOptions,
           { label: 'Marina Bay // CBD', value: 'marina-bay' },
           { label: 'Gardens & Flyer', value: 'gardens-flyer' },
           { label: 'Marina Barrage', value: 'marina-barrage' },
