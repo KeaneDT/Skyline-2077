@@ -92,7 +92,7 @@ This repository includes [`.github/workflows/deploy.yml`](.github/workflows/depl
 
 ## Private Wallpaper Engine Build (Optional)
 
-Build a lightweight, HUD-free, `file://`-safe Web Wallpaper bundle tailored for low background GPU usage (`interactive: false`, zero picking FBOs, Wallpaper Engine FPS-cap pacing, 15-min weather polling, zero CCTV/LTA calls):
+Build a full-featured, interactive, `file://`-safe Web Wallpaper bundle optimized for desktop efficiency (`MENU` collapsed by default for a clean desktop view, full pan/zoom/click/NETCAM/MRT/weather support, Wallpaper Engine FPS-cap pacing, `powerPreference: 'default'`, and capped `1.25×` DPR):
 
 ```bash
 npm run build:wallpaper

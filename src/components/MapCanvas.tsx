@@ -276,7 +276,6 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
 
       const curLayers = layersRef.current;
       const curMode = mapModeRef.current;
-      const isWp = wallpaperModeRef.current;
       const perfCfg = getPerfConfig(perfTierRef.current);
       const infra = infraRef.current;
       const lmAnim = landmarkAnimRef.current;
@@ -520,8 +519,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
           );
         }
 
-        // Live LTA Traffic Incidents (disabled in wallpaper mode for zero picking/network overhead)
-        if (!isWp && curLayers.trafficIncidents && curIncidents.length > 0) {
+        // Live LTA Traffic Incidents (via optional zero-key-leak Cloudflare Worker proxy)
+        if (curLayers.trafficIncidents && curIncidents.length > 0) {
           const incZ = 26 * eScale;
           nextLayers.push(
             new ScatterplotLayer({
@@ -546,9 +545,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
           );
         }
 
-        // Live Expressway NETCAM elevated holographic camera pins + smooth zoom clusters (disabled in wallpaper mode)
+        // Live Expressway NETCAM elevated holographic camera pins + smooth zoom clusters
         if (
-          !isWp &&
           curLayers.netcamCctv &&
           curNetcams.length > 0 &&
           netcamCluster.renderNodes.length > 0
@@ -809,7 +807,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
             _normalize: false,
             _windingOrder: 'CCW',
             elevationScale,
-            pickable: !isMrt && !wallpaperModeRef.current,
+            pickable: !isMrt,
             beforeId: 'road-labels',
             material: {
               ambient: 0.42,
@@ -1029,7 +1027,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
           maxW: initCfg.cloudMaxW,
           maxH: initCfg.cloudMaxH,
           minIntervalMs: isWpInit
-            ? Math.max(500, initCfg.cloudIntervalMs)
+            ? Math.max(450, initCfg.cloudIntervalMs)
             : initCfg.cloudIntervalMs,
         });
 
@@ -1047,7 +1045,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
           pixelRatio: initDpr,
           fadeDuration: 0,
           maxTileCacheSize: isWpInit ? 512 : 1024,
-          interactive: !isWpInit,
+          interactive: true,
           dragRotate: false,
           pitchWithRotate: false,
           touchPitch: false,
@@ -1059,12 +1057,10 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
           attributionControl: false,
         });
 
-        if (!isWpInit) {
-          map.touchZoomRotate.disableRotation();
-          map.keyboard.disableRotation();
-          map.scrollZoom.setWheelZoomRate(1 / 420);
-          map.scrollZoom.setZoomRate(1 / 100);
-        }
+        map.touchZoomRotate.disableRotation();
+        map.keyboard.disableRotation();
+        map.scrollZoom.setWheelZoomRate(1 / 420);
+        map.scrollZoom.setZoomRate(1 / 100);
         mapRef.current = map;
 
         const lightingEffect = new LightingEffect({
@@ -1094,7 +1090,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         let telemetryTimer: number | null = null;
 
         const updateTelemetry = () => {
-          if (wallpaperModeRef.current || !map.getSource('sg-districts')) return;
+          if (!map.getSource('sg-districts')) return;
           const c = map.getCenter();
           const pt = map.project(c);
           const hits = map.queryRenderedFeatures(pt, {
@@ -1119,7 +1115,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         };
 
         const scheduleTelemetry = () => {
-          if (wallpaperModeRef.current || telemetryTimer !== null) return;
+          if (telemetryTimer !== null) return;
           telemetryTimer = window.setTimeout(() => {
             telemetryTimer = null;
             updateTelemetry();
@@ -1134,9 +1130,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
             mapModeRef.current,
             mrtLineFilterRef.current,
           );
-          if (!wallpaperModeRef.current) {
-            updateTelemetry();
-          }
+          updateTelemetry();
 
           map.addControl(overlay as unknown as IControl);
           if (cloudsLayerRef.current && !map.getLayer(cloudsLayerRef.current.id)) {
@@ -1171,10 +1165,9 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
           }
         });
 
-        if (!isWpInit) {
-          map.on('moveend', updateTelemetry);
-          map.on('move', scheduleTelemetry);
-          map.on('click', (e) => {
+        map.on('moveend', updateTelemetry);
+        map.on('move', scheduleTelemetry);
+        map.on('click', (e) => {
         const districtHits = map.getLayer('district-fill-selected')
           ? map.queryRenderedFeatures(e.point, {
               layers: ['district-fill-selected'],
@@ -1414,8 +1407,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
           });
           callbacksRef.current.onSelectIntel(null);
         }
-          });
-        }
+      });
 
       // Lightweight 1Hz FPS sampler + profile/wallpaper-adaptive dynamic animator
       let frames = 0;
@@ -1429,32 +1421,30 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
 
       const tick = (now: number) => {
         const isWp = wallpaperModeRef.current;
-        if (!isWp) {
-          frames += 1;
-          if (now - lastFpsTs >= 1000) {
-            const fps = Math.round((frames * 1000) / (now - lastFpsTs));
-            callbacksRef.current.onFpsChange(fps);
-            if (
-              !document.hidden &&
-              document.hasFocus() &&
-              !isBuildingsLoadingRef.current &&
-              perfTierRef.current === 'high'
-            ) {
-              if (fps > 0 && fps < 12) {
-                lowFpsStreak += 1;
-                if (lowFpsStreak >= 4) {
-                  lowFpsStreak = 0;
-                  callbacksRef.current.onAutoEcoTrigger?.('SUSTAINED LOW FPS (<12)');
-                }
-              } else {
+        frames += 1;
+        if (now - lastFpsTs >= 1000) {
+          const fps = Math.round((frames * 1000) / (now - lastFpsTs));
+          callbacksRef.current.onFpsChange(fps);
+          if (
+            !document.hidden &&
+            document.hasFocus() &&
+            !isBuildingsLoadingRef.current &&
+            perfTierRef.current === 'high'
+          ) {
+            if (fps > 0 && fps < 12) {
+              lowFpsStreak += 1;
+              if (lowFpsStreak >= 4) {
                 lowFpsStreak = 0;
+                callbacksRef.current.onAutoEcoTrigger?.('SUSTAINED LOW FPS (<12)');
               }
             } else {
               lowFpsStreak = 0;
             }
-            frames = 0;
-            lastFpsTs = now;
+          } else {
+            lowFpsStreak = 0;
           }
+          frames = 0;
+          lastFpsTs = now;
         }
 
         const isMrt = mapModeRef.current === 'mrt';
@@ -1471,14 +1461,13 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
 
         let needsCompose = false;
 
-        // Full refresh rate NETCAM clustering & spring physics (disabled in wallpaper mode)
+        // Full refresh rate NETCAM clustering & spring physics for buttery zoom transitions
         const dtNetcam = Math.min(
           0.05,
           Math.max(0.001, (now - lastNetcamTs) / 1000),
         );
         lastNetcamTs = now;
         if (
-          !isWp &&
           !document.hidden &&
           !isMrt &&
           layersRef.current.netcamCctv &&
@@ -1718,7 +1707,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         maxW: cfg.cloudMaxW,
         maxH: cfg.cloudMaxH,
         minIntervalMs: isWp
-          ? Math.max(500, cfg.cloudIntervalMs)
+          ? Math.max(450, cfg.cloudIntervalMs)
           : cfg.cloudIntervalMs,
       });
       if (mapMode === 'mrt') {
@@ -1795,7 +1784,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     return (
       <div
         ref={containerRef}
-        className={`absolute inset-0 w-full h-full ${wallpaperMode ? 'cursor-default' : 'cursor-crosshair'}`}
+        className="absolute inset-0 w-full h-full cursor-crosshair"
         aria-label="Singapore 3D Tactical Map"
       />
     );

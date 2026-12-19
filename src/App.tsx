@@ -53,7 +53,7 @@ export default function App() {
   const userPinnedPerfRef = useRef(false);
   const [mrtLineFilter, setMrtLineFilter] = useState<MrtLineFilter>('ALL');
   const [layers, setLayers] = useState<LayerVisibilityState>(DEFAULT_LAYERS);
-  const [isDrawerOpen, setIsDrawerOpen] = useState(true);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(() => !wallpaperMode);
   const [isBuildingsLoading, setIsBuildingsLoading] = useState(true);
   const [activeDatatermId, setActiveDatatermId] = useState<string | null>(
     'marina-bay',
@@ -173,9 +173,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (wallpaperMode) return;
     void refreshCctvAndLta(false);
-    const timer = window.setInterval(() => void refreshCctvAndLta(true), 2 * 60 * 1000);
+    const intervalMs = (wallpaperMode ? 5 : 2) * 60 * 1000;
+    const timer = window.setInterval(() => {
+      if (wallpaperMode && document.hidden) return;
+      void refreshCctvAndLta(true);
+    }, intervalMs);
     return () => {
       window.clearInterval(timer);
     };
@@ -226,7 +229,6 @@ export default function App() {
   }, [wallpaperMode, initialGpu.tier, initialGpu.reason]);
 
   useEffect(() => {
-    if (wallpaperMode) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (
@@ -244,7 +246,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [toggleCameraMode, toggleMapMode, wallpaperMode]);
+  }, [toggleCameraMode, toggleMapMode]);
 
   const handleToggleLayer = useCallback((key: keyof LayerVisibilityState) => {
     setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -320,96 +322,92 @@ export default function App() {
         className="pointer-events-none fixed inset-0 z-10 cp-scanlines"
       />
 
-      {!wallpaperMode && (
-        <>
-          <TopBar
-            cameraMode={cameraMode}
-            onToggleCamera={toggleCameraMode}
-            mapMode={mapMode}
-            onSetMapMode={setMapMode}
-            perfTier={perfTier}
-            perfReason={perfReason}
-            onTogglePerfTier={() => {
-              userPinnedPerfRef.current = true;
-              setPerfTier((prev) => {
-                const next = prev === 'high' ? 'eco' : 'high';
-                setPerfReason(`Manual ${next.toUpperCase()} override (${initialGpu.renderer})`);
-                return next;
-              });
-            }}
-            onSelectSearchResult={handleSelectSearchResult}
-            isDrawerOpen={isDrawerOpen}
-            onToggleDrawer={() => setIsDrawerOpen((v) => !v)}
-            isBuildingsLoading={isBuildingsLoading}
-            fps={fps}
-          />
+      <TopBar
+        cameraMode={cameraMode}
+        onToggleCamera={toggleCameraMode}
+        mapMode={mapMode}
+        onSetMapMode={setMapMode}
+        perfTier={perfTier}
+        perfReason={perfReason}
+        onTogglePerfTier={() => {
+          userPinnedPerfRef.current = true;
+          setPerfTier((prev) => {
+            const next = prev === 'high' ? 'eco' : 'high';
+            setPerfReason(`Manual ${next.toUpperCase()} override (${initialGpu.renderer})`);
+            return next;
+          });
+        }}
+        onSelectSearchResult={handleSelectSearchResult}
+        isDrawerOpen={isDrawerOpen}
+        onToggleDrawer={() => setIsDrawerOpen((v) => !v)}
+        isBuildingsLoading={isBuildingsLoading}
+        fps={fps}
+      />
 
-          <FilterDrawer
-            isOpen={isDrawerOpen}
-            mapMode={mapMode}
-            layers={layers}
-            onToggleLayer={handleToggleLayer}
-            activeDatatermId={activeDatatermId}
-            onSelectDataterm={handleSelectDataterm}
-            netcamCount={netcams.length}
-            incidentCount={ltaIncidents.length}
-            ltaConnected={ltaConnected}
-            ltaConfigured={ltaConfigured}
-            weatherSlot={
-              mapMode === 'city' && layers.weatherClouds ? (
-                <WeatherTimelineBar
-                  timeline={weatherTimeline}
-                  playhead={weatherPlayhead}
-                  isPlaying={isWeatherPlaying}
-                  speed={weatherSpeed}
-                  onTogglePlay={() => {
-                    hasManualScrubRef.current = true;
-                    setIsWeatherPlaying((p) => {
-                      if (
-                        !p &&
-                        weatherTimeline &&
-                        weatherPlayhead >= weatherTimeline.frames.length - 1.1
-                      ) {
-                        setWeatherPlayhead(0);
-                      }
-                      return !p;
-                    });
-                  }}
-                  onToggleSpeed={() => setWeatherSpeed((s) => (s === 1 ? 2 : 1))}
-                  onScrub={(v) => {
-                    hasManualScrubRef.current = true;
-                    setIsWeatherPlaying(false);
-                    setWeatherPlayhead(v);
-                  }}
-                  onSnapLive={() => {
-                    hasManualScrubRef.current = false;
-                    setIsWeatherPlaying(false);
-                    if (weatherTimeline && weatherTimeline.frames.length > 0) {
-                      setWeatherPlayhead(weatherTimeline.frames.length - 1);
-                    }
-                  }}
-                />
-              ) : undefined
-            }
-          />
-
-          {mapMode === 'mrt' && (
-            <MrtLegendBar
-              activeFilter={mrtLineFilter}
-              onSelectFilter={setMrtLineFilter}
+      <FilterDrawer
+        isOpen={isDrawerOpen}
+        mapMode={mapMode}
+        layers={layers}
+        onToggleLayer={handleToggleLayer}
+        activeDatatermId={activeDatatermId}
+        onSelectDataterm={handleSelectDataterm}
+        netcamCount={netcams.length}
+        incidentCount={ltaIncidents.length}
+        ltaConnected={ltaConnected}
+        ltaConfigured={ltaConfigured}
+        weatherSlot={
+          mapMode === 'city' && layers.weatherClouds ? (
+            <WeatherTimelineBar
+              timeline={weatherTimeline}
+              playhead={weatherPlayhead}
+              isPlaying={isWeatherPlaying}
+              speed={weatherSpeed}
+              onTogglePlay={() => {
+                hasManualScrubRef.current = true;
+                setIsWeatherPlaying((p) => {
+                  if (
+                    !p &&
+                    weatherTimeline &&
+                    weatherPlayhead >= weatherTimeline.frames.length - 1.1
+                  ) {
+                    setWeatherPlayhead(0);
+                  }
+                  return !p;
+                });
+              }}
+              onToggleSpeed={() => setWeatherSpeed((s) => (s === 1 ? 2 : 1))}
+              onScrub={(v) => {
+                hasManualScrubRef.current = true;
+                setIsWeatherPlaying(false);
+                setWeatherPlayhead(v);
+              }}
+              onSnapLive={() => {
+                hasManualScrubRef.current = false;
+                setIsWeatherPlaying(false);
+                if (weatherTimeline && weatherTimeline.frames.length > 0) {
+                  setWeatherPlayhead(weatherTimeline.frames.length - 1);
+                }
+              }}
             />
-          )}
+          ) : undefined
+        }
+      />
 
-          <IntelPanel
-            telemetry={telemetry}
-            selectedIntel={selectedIntel}
-            onClearIntel={handleClearIntel}
-            onRefreshNetcam={() => void refreshCctvAndLta(true)}
-            onZoomIn={() => mapRef.current?.zoomBy(1.0)}
-            onZoomOut={() => mapRef.current?.zoomBy(-1.0)}
-          />
-        </>
+      {mapMode === 'mrt' && (
+        <MrtLegendBar
+          activeFilter={mrtLineFilter}
+          onSelectFilter={setMrtLineFilter}
+        />
       )}
+
+      <IntelPanel
+        telemetry={telemetry}
+        selectedIntel={selectedIntel}
+        onClearIntel={handleClearIntel}
+        onRefreshNetcam={() => void refreshCctvAndLta(true)}
+        onZoomIn={() => mapRef.current?.zoomBy(1.0)}
+        onZoomOut={() => mapRef.current?.zoomBy(-1.0)}
+      />
     </main>
   );
 }

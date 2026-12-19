@@ -95,7 +95,7 @@ const project = {
   preview: 'preview.png',
   title: 'SKYLINE // SG-2077',
   description:
-    'Lightweight 3D Singapore tactical map live wallpaper (private local build). Zero HUD clutter, FPS-paced for low GPU usage.',
+    'Interactive 3D Singapore tactical map live wallpaper (private local build). Full pan/zoom/click, NETCAMs, MRT Holo-Rail, weather radar, FPS-paced for low GPU usage.',
   type: 'web',
   visibility: 'private',
 };
