@@ -34,6 +34,8 @@ export type DatatermCategory = 'PERSONAL' | 'LANDMARKS' | 'DISTRICTS' | 'NATURE'
 export interface DatatermPreset {
   id: string;
   label: string;
+  shortLabel?: string;
+  icon?: string;
   code: string;
   category: DatatermCategory;
   center: [number, number];
@@ -88,6 +90,8 @@ const PUBLIC_DATATERMS: DatatermPreset[] = [
   {
     id: 'marina-bay',
     label: 'MARINA BAY // CBD',
+    shortLabel: 'CBD',
+    icon: 'cbd',
     code: 'DT-01',
     category: 'LANDMARKS',
     center: [103.8545, 1.2835],
@@ -96,6 +100,8 @@ const PUBLIC_DATATERMS: DatatermPreset[] = [
   {
     id: 'gardens-flyer',
     label: 'GARDENS & FLYER',
+    shortLabel: 'GARDENS',
+    icon: 'gardens',
     code: 'DT-02',
     category: 'LANDMARKS',
     center: [103.8632, 1.2852],
@@ -104,6 +110,8 @@ const PUBLIC_DATATERMS: DatatermPreset[] = [
   {
     id: 'marina-barrage',
     label: 'MARINA BARRAGE',
+    shortLabel: 'BARRAGE',
+    icon: 'barrage',
     code: 'DT-03',
     category: 'LANDMARKS',
     center: [103.8712, 1.2808],
@@ -112,6 +120,8 @@ const PUBLIC_DATATERMS: DatatermPreset[] = [
   {
     id: 'sports-hub',
     label: 'SPORTS HUB // STADIUM',
+    shortLabel: 'STADIUM',
+    icon: 'stadium',
     code: 'DT-04',
     category: 'LANDMARKS',
     center: [103.8743, 1.303],
@@ -120,6 +130,8 @@ const PUBLIC_DATATERMS: DatatermPreset[] = [
   {
     id: 'changi',
     label: 'CHANGI // JEWEL',
+    shortLabel: 'CHANGI',
+    icon: 'airport',
     code: 'DT-05',
     category: 'LANDMARKS',
     center: [103.9895, 1.356],
@@ -128,6 +140,8 @@ const PUBLIC_DATATERMS: DatatermPreset[] = [
   {
     id: 'uss',
     label: 'UNIVERSAL STUDIOS',
+    shortLabel: 'USS',
+    icon: 'theme',
     code: 'DT-06',
     category: 'LANDMARKS',
     center: [103.8228, 1.2546],
@@ -137,6 +151,8 @@ const PUBLIC_DATATERMS: DatatermPreset[] = [
   {
     id: 'orchard',
     label: 'ORCHARD CORRIDOR',
+    shortLabel: 'ORCHARD',
+    icon: 'shopping',
     code: 'DT-07',
     category: 'DISTRICTS',
     center: [103.835, 1.304],
@@ -145,6 +161,8 @@ const PUBLIC_DATATERMS: DatatermPreset[] = [
   {
     id: 'chinatown',
     label: 'CHINATOWN // DUXTON',
+    shortLabel: 'DUXTON',
+    icon: 'heritage',
     code: 'DT-08',
     category: 'DISTRICTS',
     center: [103.8425, 1.2795],
@@ -153,6 +171,8 @@ const PUBLIC_DATATERMS: DatatermPreset[] = [
   {
     id: 'tampines',
     label: 'TAMPINES HUB',
+    shortLabel: 'TAMPINES',
+    icon: 'hub',
     code: 'DT-09',
     category: 'DISTRICTS',
     center: [103.943, 1.3535],
@@ -161,6 +181,8 @@ const PUBLIC_DATATERMS: DatatermPreset[] = [
   {
     id: 'jurong-lake',
     label: 'JURONG LAKE',
+    shortLabel: 'JURONG',
+    icon: 'district',
     code: 'DT-10',
     category: 'DISTRICTS',
     center: [103.742, 1.3335],
@@ -170,6 +192,8 @@ const PUBLIC_DATATERMS: DatatermPreset[] = [
   {
     id: 'mandai-zoo',
     label: 'MANDAI // ZOO',
+    shortLabel: 'ZOO',
+    icon: 'zoo',
     code: 'DT-11',
     category: 'NATURE',
     center: [103.7918, 1.4038],
@@ -178,6 +202,8 @@ const PUBLIC_DATATERMS: DatatermPreset[] = [
   {
     id: 'macritchie',
     label: 'MACRITCHIE // RESERVE',
+    shortLabel: 'RESERVE',
+    icon: 'forest',
     code: 'DT-12',
     category: 'NATURE',
     center: [103.818, 1.345],
@@ -186,6 +212,8 @@ const PUBLIC_DATATERMS: DatatermPreset[] = [
   {
     id: 'east-coast',
     label: 'EAST COAST PARK',
+    shortLabel: 'ECP',
+    icon: 'coast',
     code: 'DT-13',
     category: 'NATURE',
     center: [103.916, 1.302],
@@ -194,6 +222,8 @@ const PUBLIC_DATATERMS: DatatermPreset[] = [
   {
     id: 'sentosa',
     label: 'SENTOSA COVE',
+    shortLabel: 'SENTOSA',
+    icon: 'marina',
     code: 'DT-14',
     category: 'NATURE',
     center: [103.8285, 1.2495],
@@ -202,6 +232,8 @@ const PUBLIC_DATATERMS: DatatermPreset[] = [
   {
     id: 'overview',
     label: 'ISLAND OVERVIEW',
+    shortLabel: 'ALL SG',
+    icon: 'globe',
     code: 'DT-00',
     category: 'NATURE',
     center: [103.82, 1.352],

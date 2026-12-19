@@ -1374,7 +1374,9 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         frames += 1;
         if (now - lastFpsTs >= 1000) {
           const fps = Math.round((frames * 1000) / (now - lastFpsTs));
-          callbacksRef.current.onFpsChange(fps);
+          if (!isWp) {
+            callbacksRef.current.onFpsChange(fps);
+          }
           if (
             !document.hidden &&
             document.hasFocus() &&

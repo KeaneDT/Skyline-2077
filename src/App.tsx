@@ -343,6 +343,8 @@ export default function App() {
         isBuildingsLoading={isBuildingsLoading}
         fps={fps}
         hideKeyboardHints={wallpaperMode}
+        hideSearch={wallpaperMode}
+        hideTelemetry={wallpaperMode}
       />
 
       <FilterDrawer

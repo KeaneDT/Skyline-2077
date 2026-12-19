@@ -27,6 +27,8 @@ interface TopBarProps {
   isBuildingsLoading: boolean;
   fps: number;
   hideKeyboardHints?: boolean;
+  hideSearch?: boolean;
+  hideTelemetry?: boolean;
 }
 
 export function TopBar({
@@ -43,6 +45,8 @@ export function TopBar({
   isBuildingsLoading,
   fps,
   hideKeyboardHints = false,
+  hideSearch = false,
+  hideTelemetry = false,
 }: TopBarProps) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SgLocationResult[]>([]);
@@ -53,11 +57,12 @@ export function TopBar({
   const searchWrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    if (hideTelemetry) return;
     const id = window.setInterval(() => {
       setSgtTime(formatSgtTime());
     }, 1000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [hideTelemetry]);
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -140,99 +145,101 @@ export function TopBar({
           </span>
         </button>
 
-        <div ref={searchWrapRef} className="relative flex-1 min-w-0 max-w-xs sm:max-w-sm">
-          <div className="cp-panel h-8 flex items-center px-2.5 gap-2 transition-colors duration-200 focus-within:border-[var(--hud-accent-2)]">
-            <Search
-              className="w-3.5 h-3.5 shrink-0"
-              style={{ color: 'var(--hud-accent-2)' }}
-            />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setIsDropdownOpen(true);
-              }}
-              onFocus={() => {
-                if (results.length > 0) setIsDropdownOpen(true);
-              }}
-              placeholder="SEARCH SG ADDRESS, POSTAL, MRT..."
-              className="w-full bg-transparent text-xs font-mono-tech tracking-wide text-[var(--hud-text)] placeholder:text-[var(--hud-muted)]/75 focus:outline-none"
-            />
-            {isSearching && (
-              <Loader2
-                className="w-3.5 h-3.5 animate-spin shrink-0"
+        {!hideSearch && (
+          <div ref={searchWrapRef} className="relative flex-1 min-w-0 max-w-xs sm:max-w-sm">
+            <div className="cp-panel h-8 flex items-center px-2.5 gap-2 transition-colors duration-200 focus-within:border-[var(--hud-accent-2)]">
+              <Search
+                className="w-3.5 h-3.5 shrink-0"
                 style={{ color: 'var(--hud-accent-2)' }}
               />
-            )}
-            {query && !isSearching && (
-              <button
-                type="button"
-                onClick={() => {
-                  setQuery('');
-                  setResults([]);
-                  setIsDropdownOpen(false);
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setIsDropdownOpen(true);
                 }}
-                className="text-[var(--hud-muted)] hover:text-[var(--hud-text)] transition-colors cursor-pointer"
-                aria-label="Clear search"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
+                onFocus={() => {
+                  if (results.length > 0) setIsDropdownOpen(true);
+                }}
+                placeholder="SEARCH SG ADDRESS, POSTAL, MRT..."
+                className="w-full bg-transparent text-xs font-mono-tech tracking-wide text-[var(--hud-text)] placeholder:text-[var(--hud-muted)]/75 focus:outline-none"
+              />
+              {isSearching && (
+                <Loader2
+                  className="w-3.5 h-3.5 animate-spin shrink-0"
+                  style={{ color: 'var(--hud-accent-2)' }}
+                />
+              )}
+              {query && !isSearching && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery('');
+                    setResults([]);
+                    setIsDropdownOpen(false);
+                  }}
+                  className="text-[var(--hud-muted)] hover:text-[var(--hud-text)] transition-colors cursor-pointer"
+                  aria-label="Clear search"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
 
-          {isDropdownOpen &&
-            (results.length > 0 ||
-              searchError ||
-              (query.trim().length >= 2 && !isSearching)) && (
-              <div className="cp-panel absolute left-0 right-0 mt-1.5 max-h-64 overflow-y-auto cp-scroll">
-                {searchError && (
-                  <div
-                    className="px-3 py-2 text-xs font-mono-tech"
-                    style={{ color: 'var(--hud-accent)' }}
-                  >
-                    {searchError}
-                  </div>
-                )}
-                {!searchError && results.length === 0 && (
-                  <div
-                    className="px-3 py-2 text-xs font-mono-tech"
-                    style={{ color: 'var(--hud-muted)' }}
-                  >
-                    NO MATCHING GRID COORDINATES
-                  </div>
-                )}
-                {results.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      onSelectSearchResult(item);
-                      setQuery(item.name);
-                      setIsDropdownOpen(false);
-                    }}
-                    className="w-full text-left px-3 py-2 border-b border-white/5 last:border-b-0 hover:bg-white/5 transition-colors flex items-start gap-2 cursor-pointer"
-                  >
-                    <MapPin
-                      className="w-3.5 h-3.5 mt-0.5 shrink-0"
+            {isDropdownOpen &&
+              (results.length > 0 ||
+                searchError ||
+                (query.trim().length >= 2 && !isSearching)) && (
+                <div className="cp-panel absolute left-0 right-0 mt-1.5 max-h-64 overflow-y-auto cp-scroll">
+                  {searchError && (
+                    <div
+                      className="px-3 py-2 text-xs font-mono-tech"
                       style={{ color: 'var(--hud-accent)' }}
-                    />
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold tracking-wider text-[var(--hud-text)] truncate">
-                        {item.name}
-                      </div>
-                      <div
-                        className="text-[11px] font-mono-tech truncate"
-                        style={{ color: 'var(--hud-muted)' }}
-                      >
-                        {item.address}
-                      </div>
+                    >
+                      {searchError}
                     </div>
-                  </button>
-                ))}
-              </div>
-            )}
-        </div>
+                  )}
+                  {!searchError && results.length === 0 && (
+                    <div
+                      className="px-3 py-2 text-xs font-mono-tech"
+                      style={{ color: 'var(--hud-muted)' }}
+                    >
+                      NO MATCHING GRID COORDINATES
+                    </div>
+                  )}
+                  {results.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        onSelectSearchResult(item);
+                        setQuery(item.name);
+                        setIsDropdownOpen(false);
+                      }}
+                      className="w-full text-left px-3 py-2 border-b border-white/5 last:border-b-0 hover:bg-white/5 transition-colors flex items-start gap-2 cursor-pointer"
+                    >
+                      <MapPin
+                        className="w-3.5 h-3.5 mt-0.5 shrink-0"
+                        style={{ color: 'var(--hud-accent)' }}
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold tracking-wider text-[var(--hud-text)] truncate">
+                          {item.name}
+                        </div>
+                        <div
+                          className="text-[11px] font-mono-tech truncate"
+                          style={{ color: 'var(--hud-muted)' }}
+                        >
+                          {item.address}
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+          </div>
+        )}
 
         {isBuildingsLoading && (
           <div className="cp-panel h-8 px-2.5 flex items-center gap-1.5 shrink-0 font-mono-tech text-[10px] tracking-wider text-[var(--hud-accent-2)]">
@@ -327,27 +334,47 @@ export function TopBar({
           )}
         </button>
 
-        <div className="hidden lg:flex cp-panel h-8 px-2.5 items-center gap-2 font-mono-tech text-xs">
-          <span style={{ color: 'var(--hud-muted)' }}>{sgtTime} SGT</span>
-          <span style={{ color: 'var(--hud-accent-2)' }}>{fps} FPS</span>
+        {hideTelemetry ? (
           <button
             type="button"
             onClick={onTogglePerfTier}
-            className="px-1.5 py-0.5 text-[10px] tracking-wider uppercase border transition-colors cursor-pointer"
+            className="cp-panel h-8 px-2.5 flex items-center font-mono-tech text-[10px] tracking-wider uppercase transition-colors cursor-pointer"
             style={{
               borderColor:
                 perfTier === 'eco'
                   ? 'rgba(245, 163, 26, 0.55)'
                   : 'var(--hud-border)',
               backgroundColor:
-                perfTier === 'eco' ? 'rgba(245, 163, 26, 0.14)' : 'transparent',
+                perfTier === 'eco' ? 'rgba(245, 163, 26, 0.14)' : undefined,
               color: perfTier === 'eco' ? '#f5b84c' : 'var(--hud-muted)',
             }}
             title={`Renderer: ${perfTier.toUpperCase()} (${perfReason}). Click to switch HD / ECO mode.`}
           >
             {perfTier === 'eco' ? 'ECO' : 'HD'}
           </button>
-        </div>
+        ) : (
+          <div className="hidden lg:flex cp-panel h-8 px-2.5 items-center gap-2 font-mono-tech text-xs">
+            <span style={{ color: 'var(--hud-muted)' }}>{sgtTime} SGT</span>
+            <span style={{ color: 'var(--hud-accent-2)' }}>{fps} FPS</span>
+            <button
+              type="button"
+              onClick={onTogglePerfTier}
+              className="px-1.5 py-0.5 text-[10px] tracking-wider uppercase border transition-colors cursor-pointer"
+              style={{
+                borderColor:
+                  perfTier === 'eco'
+                    ? 'rgba(245, 163, 26, 0.55)'
+                    : 'var(--hud-border)',
+                backgroundColor:
+                  perfTier === 'eco' ? 'rgba(245, 163, 26, 0.14)' : 'transparent',
+                color: perfTier === 'eco' ? '#f5b84c' : 'var(--hud-muted)',
+              }}
+              title={`Renderer: ${perfTier.toUpperCase()} (${perfReason}). Click to switch HD / ECO mode.`}
+            >
+              {perfTier === 'eco' ? 'ECO' : 'HD'}
+            </button>
+          </div>
+        )}
       </div>
     </header>
   );
