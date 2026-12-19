@@ -90,6 +90,16 @@ This repository includes [`.github/workflows/deploy.yml`](.github/workflows/depl
 2. In your GitHub repo, open **Settings → Pages → Build and deployment → Source** and select **GitHub Actions**.
 3. The workflow runs `npm run audit:3d`, `npm run check:secrets` (both before and after building `dist/`), and publishes automatically.
 
+## Private Wallpaper Engine Build (Optional)
+
+Build a lightweight, HUD-free, `file://`-safe Web Wallpaper bundle tailored for low background GPU usage (`interactive: false`, zero picking FBOs, Wallpaper Engine FPS-cap pacing, 15-min weather polling, zero CCTV/LTA calls):
+
+```bash
+npm run build:wallpaper
+```
+
+Copy `dist-wallpaper/` into `Wallpaper Engine\projects\myprojects\skyline-sg-2077\` (or open `dist-wallpaper/index.html` in Wallpaper Engine's **Wallpaper Editor**). Set your preferred **FPS Limit** (`24–30 FPS` recommended) in Wallpaper Engine for ultra-low GPU & battery use.
+
 ---
 
 ## Zero-Key-Leak Security & Optional LTA Proxy

@@ -11,6 +11,7 @@ import { MrtLegendBar } from './components/MrtLegendBar';
 import { TopBar } from './components/TopBar';
 import { WeatherTimelineBar } from './components/WeatherTimelineBar';
 import {
+  DATATERMS,
   DEFAULT_LAYERS,
   INITIAL_VIEW,
   type CameraMode,
@@ -21,6 +22,11 @@ import {
 } from './map/constants';
 import { detectInitialPerfProfile, type PerfTier } from './map/perfProfile';
 import { SKYLINE_THEME } from './map/themes';
+import {
+  DEFAULT_WALLPAPER_SETTINGS,
+  isWallpaperMode,
+  subscribeWallpaperProperties,
+} from './wallpaper/wallpaperBridge';
 import { fetchNetcamCameras, type NetcamCamera } from './services/cctvService';
 import type { SgLocationResult } from './services/geocoder';
 import {
@@ -35,6 +41,10 @@ import {
 
 export default function App() {
   const mapRef = useRef<MapCanvasHandle | null>(null);
+  const [wallpaperMode] = useState(() => isWallpaperMode());
+  const [wallpaperFpsCap, setWallpaperFpsCap] = useState(
+    DEFAULT_WALLPAPER_SETTINGS.targetFps,
+  );
   const [cameraMode, setCameraMode] = useState<CameraMode>('isometric');
   const [mapMode, setMapMode] = useState<MapMode>('city');
   const [initialGpu] = useState(() => detectInitialPerfProfile());
@@ -91,10 +101,12 @@ export default function App() {
     setMapMode((prev) => (prev === 'city' ? 'mrt' : 'city'));
   }, []);
 
-  // Load & auto-refresh Live Weather Timeline (5-min refresh)
+  // Load & auto-refresh Live Weather Timeline (5-min web / 15-min wallpaper, skipped while hidden)
   useEffect(() => {
+    if (wallpaperMode && !layers.weatherClouds) return;
     let mounted = true;
     const syncWeather = (force = false) => {
+      if (wallpaperMode && document.hidden) return;
       void fetchWeatherTimeline((next) => {
         if (!mounted) return;
         setWeatherTimeline(next);
@@ -104,12 +116,13 @@ export default function App() {
       }, force).catch(() => {});
     };
     syncWeather(false);
-    const timer = window.setInterval(() => syncWeather(true), 5 * 60 * 1000);
+    const intervalMs = (wallpaperMode ? 15 : 5) * 60 * 1000;
+    const timer = window.setInterval(() => syncWeather(true), intervalMs);
     return () => {
       mounted = false;
       window.clearInterval(timer);
     };
-  }, []);
+  }, [wallpaperMode, layers.weatherClouds]);
 
   // Smooth Weather Playback Driver (continuous frame-blend interpolation)
   useEffect(() => {
@@ -160,14 +173,60 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (wallpaperMode) return;
     void refreshCctvAndLta(false);
     const timer = window.setInterval(() => void refreshCctvAndLta(true), 2 * 60 * 1000);
     return () => {
       window.clearInterval(timer);
     };
-  }, [refreshCctvAndLta]);
+  }, [refreshCctvAndLta, wallpaperMode]);
+
+  // Wallpaper Engine native property listener (zero extra UI chrome)
+  useEffect(() => {
+    if (!wallpaperMode) return;
+    return subscribeWallpaperProperties((patch) => {
+      if (patch.vista) {
+        const preset = DATATERMS.find((d) => d.id === patch.vista);
+        if (preset) {
+          setActiveDatatermId(preset.id);
+          mapRef.current?.flyTo(preset.center, preset.zoom);
+        }
+      }
+      if (patch.mapMode) {
+        setMapMode(patch.mapMode);
+      }
+      if (patch.cameraMode) {
+        setCameraMode(patch.cameraMode);
+      }
+      if (typeof patch.weatherClouds === 'boolean') {
+        setLayers((prev) => ({
+          ...prev,
+          weatherClouds: patch.weatherClouds!,
+          cyberRain: patch.weatherClouds!,
+        }));
+      }
+      if (typeof patch.trafficPulse === 'boolean') {
+        setLayers((prev) => ({ ...prev, trafficPulse: patch.trafficPulse! }));
+      }
+      if (patch.quality) {
+        if (patch.quality === 'auto') {
+          userPinnedPerfRef.current = false;
+          setPerfTier(initialGpu.tier);
+          setPerfReason(initialGpu.reason);
+        } else {
+          userPinnedPerfRef.current = true;
+          setPerfTier(patch.quality);
+          setPerfReason(`Wallpaper Engine ${patch.quality.toUpperCase()}`);
+        }
+      }
+      if (typeof patch.targetFps === 'number') {
+        setWallpaperFpsCap(patch.targetFps);
+      }
+    });
+  }, [wallpaperMode, initialGpu.tier, initialGpu.reason]);
 
   useEffect(() => {
+    if (wallpaperMode) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (
@@ -185,7 +244,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [toggleCameraMode, toggleMapMode]);
+  }, [toggleCameraMode, toggleMapMode, wallpaperMode]);
 
   const handleToggleLayer = useCallback((key: keyof LayerVisibilityState) => {
     setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -251,6 +310,8 @@ export default function App() {
           setPerfTier('eco');
           setPerfReason(reason);
         }}
+        wallpaperMode={wallpaperMode}
+        wallpaperFpsCap={wallpaperFpsCap}
       />
 
       {/* Scanlines always enabled */}
@@ -259,92 +320,96 @@ export default function App() {
         className="pointer-events-none fixed inset-0 z-10 cp-scanlines"
       />
 
-      <TopBar
-        cameraMode={cameraMode}
-        onToggleCamera={toggleCameraMode}
-        mapMode={mapMode}
-        onSetMapMode={setMapMode}
-        perfTier={perfTier}
-        perfReason={perfReason}
-        onTogglePerfTier={() => {
-          userPinnedPerfRef.current = true;
-          setPerfTier((prev) => {
-            const next = prev === 'high' ? 'eco' : 'high';
-            setPerfReason(`Manual ${next.toUpperCase()} override (${initialGpu.renderer})`);
-            return next;
-          });
-        }}
-        onSelectSearchResult={handleSelectSearchResult}
-        isDrawerOpen={isDrawerOpen}
-        onToggleDrawer={() => setIsDrawerOpen((v) => !v)}
-        isBuildingsLoading={isBuildingsLoading}
-        fps={fps}
-      />
+      {!wallpaperMode && (
+        <>
+          <TopBar
+            cameraMode={cameraMode}
+            onToggleCamera={toggleCameraMode}
+            mapMode={mapMode}
+            onSetMapMode={setMapMode}
+            perfTier={perfTier}
+            perfReason={perfReason}
+            onTogglePerfTier={() => {
+              userPinnedPerfRef.current = true;
+              setPerfTier((prev) => {
+                const next = prev === 'high' ? 'eco' : 'high';
+                setPerfReason(`Manual ${next.toUpperCase()} override (${initialGpu.renderer})`);
+                return next;
+              });
+            }}
+            onSelectSearchResult={handleSelectSearchResult}
+            isDrawerOpen={isDrawerOpen}
+            onToggleDrawer={() => setIsDrawerOpen((v) => !v)}
+            isBuildingsLoading={isBuildingsLoading}
+            fps={fps}
+          />
 
-      <FilterDrawer
-        isOpen={isDrawerOpen}
-        mapMode={mapMode}
-        layers={layers}
-        onToggleLayer={handleToggleLayer}
-        activeDatatermId={activeDatatermId}
-        onSelectDataterm={handleSelectDataterm}
-        netcamCount={netcams.length}
-        incidentCount={ltaIncidents.length}
-        ltaConnected={ltaConnected}
-        ltaConfigured={ltaConfigured}
-        weatherSlot={
-          mapMode === 'city' && layers.weatherClouds ? (
-            <WeatherTimelineBar
-              timeline={weatherTimeline}
-              playhead={weatherPlayhead}
-              isPlaying={isWeatherPlaying}
-              speed={weatherSpeed}
-              onTogglePlay={() => {
-                hasManualScrubRef.current = true;
-                setIsWeatherPlaying((p) => {
-                  if (
-                    !p &&
-                    weatherTimeline &&
-                    weatherPlayhead >= weatherTimeline.frames.length - 1.1
-                  ) {
-                    setWeatherPlayhead(0);
-                  }
-                  return !p;
-                });
-              }}
-              onToggleSpeed={() => setWeatherSpeed((s) => (s === 1 ? 2 : 1))}
-              onScrub={(v) => {
-                hasManualScrubRef.current = true;
-                setIsWeatherPlaying(false);
-                setWeatherPlayhead(v);
-              }}
-              onSnapLive={() => {
-                hasManualScrubRef.current = false;
-                setIsWeatherPlaying(false);
-                if (weatherTimeline && weatherTimeline.frames.length > 0) {
-                  setWeatherPlayhead(weatherTimeline.frames.length - 1);
-                }
-              }}
+          <FilterDrawer
+            isOpen={isDrawerOpen}
+            mapMode={mapMode}
+            layers={layers}
+            onToggleLayer={handleToggleLayer}
+            activeDatatermId={activeDatatermId}
+            onSelectDataterm={handleSelectDataterm}
+            netcamCount={netcams.length}
+            incidentCount={ltaIncidents.length}
+            ltaConnected={ltaConnected}
+            ltaConfigured={ltaConfigured}
+            weatherSlot={
+              mapMode === 'city' && layers.weatherClouds ? (
+                <WeatherTimelineBar
+                  timeline={weatherTimeline}
+                  playhead={weatherPlayhead}
+                  isPlaying={isWeatherPlaying}
+                  speed={weatherSpeed}
+                  onTogglePlay={() => {
+                    hasManualScrubRef.current = true;
+                    setIsWeatherPlaying((p) => {
+                      if (
+                        !p &&
+                        weatherTimeline &&
+                        weatherPlayhead >= weatherTimeline.frames.length - 1.1
+                      ) {
+                        setWeatherPlayhead(0);
+                      }
+                      return !p;
+                    });
+                  }}
+                  onToggleSpeed={() => setWeatherSpeed((s) => (s === 1 ? 2 : 1))}
+                  onScrub={(v) => {
+                    hasManualScrubRef.current = true;
+                    setIsWeatherPlaying(false);
+                    setWeatherPlayhead(v);
+                  }}
+                  onSnapLive={() => {
+                    hasManualScrubRef.current = false;
+                    setIsWeatherPlaying(false);
+                    if (weatherTimeline && weatherTimeline.frames.length > 0) {
+                      setWeatherPlayhead(weatherTimeline.frames.length - 1);
+                    }
+                  }}
+                />
+              ) : undefined
+            }
+          />
+
+          {mapMode === 'mrt' && (
+            <MrtLegendBar
+              activeFilter={mrtLineFilter}
+              onSelectFilter={setMrtLineFilter}
             />
-          ) : undefined
-        }
-      />
+          )}
 
-      {mapMode === 'mrt' && (
-        <MrtLegendBar
-          activeFilter={mrtLineFilter}
-          onSelectFilter={setMrtLineFilter}
-        />
+          <IntelPanel
+            telemetry={telemetry}
+            selectedIntel={selectedIntel}
+            onClearIntel={handleClearIntel}
+            onRefreshNetcam={() => void refreshCctvAndLta(true)}
+            onZoomIn={() => mapRef.current?.zoomBy(1.0)}
+            onZoomOut={() => mapRef.current?.zoomBy(-1.0)}
+          />
+        </>
       )}
-
-      <IntelPanel
-        telemetry={telemetry}
-        selectedIntel={selectedIntel}
-        onClearIntel={handleClearIntel}
-        onRefreshNetcam={() => void refreshCctvAndLta(true)}
-        onZoomIn={() => mapRef.current?.zoomBy(1.0)}
-        onZoomOut={() => mapRef.current?.zoomBy(-1.0)}
-      />
     </main>
   );
 }

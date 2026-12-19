@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:wallpaper": "tsc -b && vite build --config vite.wallpaper.config.ts && node scripts/build-wallpaper.mjs",
     "preview": "vite preview",
     "prepare:districts": "node scripts/prepare-districts.mjs",
     "prepare:sg": "node scripts/build-sg-assets.mjs",

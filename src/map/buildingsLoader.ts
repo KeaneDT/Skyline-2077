@@ -1,3 +1,4 @@
+import { loadLocalArrayBuffer } from './localAssetLoader';
 import { writeOxbloodRgba } from './themes';
 
 const MAGIC_SG3D = 0x53473344;
@@ -92,12 +93,7 @@ export async function loadSgBuildingsBinary(
   signal?: AbortSignal,
 ): Promise<BinaryBuildingsDataset> {
   const url = './data/sg-buildings.bin';
-  const res = await fetch(url, { signal });
-  if (!res.ok) {
-    throw new Error(`Failed to fetch sg-buildings.bin (${res.status})`);
-  }
-
-  const buffer = await res.arrayBuffer();
+  const buffer = await loadLocalArrayBuffer(url, signal);
   const header = new Uint32Array(buffer, 0, 4);
   if (header[0] !== MAGIC_SG3D || header[1] !== 1) {
     throw new Error('Invalid sg-buildings.bin header');

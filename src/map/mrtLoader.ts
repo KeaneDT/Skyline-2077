@@ -20,6 +20,8 @@ interface PreparedTrainTrack {
   totalDist: number;
 }
 
+import { loadLocalJson } from './localAssetLoader';
+
 export interface MrtTrainSystem {
   count: number;
   positions: Float32Array;
@@ -37,9 +39,10 @@ function hexToRgb(hex: string): [number, number, number] {
 export async function loadMrtTrainSystem(
   signal?: AbortSignal,
 ): Promise<MrtTrainSystem> {
-  const res = await fetch('./data/sg-mrt-lines.geojson', { signal });
-  if (!res.ok) throw new Error(`MRT lines load failed (${res.status})`);
-  const gj = (await res.json()) as { features: RawMrtLineFeature[] };
+  const gj = (await loadLocalJson(
+    './data/sg-mrt-lines.geojson',
+    signal,
+  )) as { features: RawMrtLineFeature[] };
 
   const tracks: PreparedTrainTrack[] = [];
 

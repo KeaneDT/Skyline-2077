@@ -83,6 +83,7 @@ import {
   type CyberRainSystem,
   type RainStreakSegment,
 } from '../map/cyberRain';
+import { preloadLocalGeojsonSources } from '../map/localAssetLoader';
 import {
   loadMrtTrainSystem,
   type MrtTrainSystem,
@@ -153,6 +154,8 @@ interface MapCanvasProps {
   onFpsChange: (fps: number) => void;
   onBuildingsLoadingChange?: (loading: boolean) => void;
   onAutoEcoTrigger?: (reason: string) => void;
+  wallpaperMode?: boolean;
+  wallpaperFpsCap?: number;
 }
 
 const MRT_COLOR_LOOKUP = new Map(MRT_LINE_META.map((m) => [m.code, m.color]));
@@ -198,6 +201,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       onFpsChange,
       onBuildingsLoadingChange,
       onAutoEcoTrigger,
+      wallpaperMode = false,
+      wallpaperFpsCap = 24,
     },
     ref,
   ) {
@@ -229,6 +234,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     const cameraModeRef = useRef(cameraMode);
     const mapModeRef = useRef(mapMode);
     const perfTierRef = useRef(perfTier);
+    const wallpaperModeRef = useRef(wallpaperMode);
+    const wallpaperFpsCapRef = useRef(wallpaperFpsCap);
     const mrtLineFilterRef = useRef(mrtLineFilter);
     const weatherTimelineRef = useRef(weatherTimeline);
     const weatherPlayheadRef = useRef(weatherPlayhead);
@@ -239,6 +246,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     cameraModeRef.current = cameraMode;
     mapModeRef.current = mapMode;
     perfTierRef.current = perfTier;
+    wallpaperModeRef.current = wallpaperMode;
+    wallpaperFpsCapRef.current = wallpaperFpsCap;
     mrtLineFilterRef.current = mrtLineFilter;
     weatherTimelineRef.current = weatherTimeline;
     weatherPlayheadRef.current = weatherPlayhead;
@@ -267,6 +276,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
 
       const curLayers = layersRef.current;
       const curMode = mapModeRef.current;
+      const isWp = wallpaperModeRef.current;
       const perfCfg = getPerfConfig(perfTierRef.current);
       const infra = infraRef.current;
       const lmAnim = landmarkAnimRef.current;
@@ -510,8 +520,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
           );
         }
 
-        // Live LTA Traffic Incidents (via optional zero-key-leak Cloudflare Worker proxy)
-        if (curLayers.trafficIncidents && curIncidents.length > 0) {
+        // Live LTA Traffic Incidents (disabled in wallpaper mode for zero picking/network overhead)
+        if (!isWp && curLayers.trafficIncidents && curIncidents.length > 0) {
           const incZ = 26 * eScale;
           nextLayers.push(
             new ScatterplotLayer({
@@ -536,8 +546,9 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
           );
         }
 
-        // Live Expressway NETCAM elevated holographic camera pins + smooth zoom clusters
+        // Live Expressway NETCAM elevated holographic camera pins + smooth zoom clusters (disabled in wallpaper mode)
         if (
+          !isWp &&
           curLayers.netcamCctv &&
           curNetcams.length > 0 &&
           netcamCluster.renderNodes.length > 0
@@ -798,7 +809,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
             _normalize: false,
             _windingOrder: 'CCW',
             elevationScale,
-            pickable: !isMrt,
+            pickable: !isMrt && !wallpaperModeRef.current,
             beforeId: 'road-labels',
             material: {
               ambient: 0.42,
@@ -990,162 +1001,180 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       if (!container) return;
 
       const abortController = new AbortController();
+      let disposed = false;
+      let cleanupInner: (() => void) | null = null;
       callbacksRef.current.onBuildingsLoadingChange?.(true);
 
       const initCfg = getPerfConfig(perfTierRef.current);
+      const isWpInit = wallpaperModeRef.current;
+      const wpMaxDpr = perfTierRef.current === 'eco' ? 1.0 : 1.25;
       const initDpr =
         typeof window !== 'undefined'
-          ? Math.min(window.devicePixelRatio || 1, initCfg.maxPixelRatio)
+          ? Math.min(
+              window.devicePixelRatio || 1,
+              isWpInit ? wpMaxDpr : initCfg.maxPixelRatio,
+            )
           : 1;
 
-      landmarksStaticRef.current = buildStaticLandmarks();
-      landmarkAnimRef.current = createLandmarkAnimator();
-      changiFlightsRef.current = createChangiFlightSystem();
-      cyberRainRef.current = createCyberRainSystem();
-      cloudsLayerRef.current = new VolumetricCloudsLayer();
-      cloudsLayerRef.current.setQuality({
-        fboScale: initCfg.cloudFboScale,
-        maxW: initCfg.cloudMaxW,
-        maxH: initCfg.cloudMaxH,
-        minIntervalMs: initCfg.cloudIntervalMs,
-      });
+      const setupMap = (preloadedGeojson?: Record<string, unknown>) => {
+        if (disposed) return;
 
-      const map = new maplibregl.Map({
-        container,
-        style: createCyberpunkStyle(),
-        center: INITIAL_VIEW.center,
-        zoom: INITIAL_VIEW.zoom,
-        pitch: INITIAL_VIEW.pitch,
-        bearing: INITIAL_VIEW.bearing,
-        minZoom: 10.6,
-        maxZoom: 18.2,
-        maxPitch: 60,
-        maxBounds: SG_BOUNDS,
-        pixelRatio: initDpr,
-        fadeDuration: 0,
-        maxTileCacheSize: 1024,
-        dragRotate: false,
-        pitchWithRotate: false,
-        touchPitch: false,
-        renderWorldCopies: false,
-        canvasContextAttributes: {
-          antialias: initCfg.antialias,
-          powerPreference: 'high-performance',
-        },
-        attributionControl: false,
-      });
-
-      map.touchZoomRotate.disableRotation();
-      map.keyboard.disableRotation();
-      map.scrollZoom.setWheelZoomRate(1 / 420);
-      map.scrollZoom.setZoomRate(1 / 100);
-      mapRef.current = map;
-
-      const lightingEffect = new LightingEffect({
-        ambientLight: new AmbientLight({
-          color: [210, 175, 185],
-          intensity: 1.05,
-        }),
-        keyLight: new DirectionalLight({
-          color: [255, 200, 195],
-          intensity: 1.75,
-          direction: [-1.2, -0.8, -1.6],
-        }),
-        rimLight: new DirectionalLight({
-          color: [110, 165, 205],
-          intensity: 0.75,
-          direction: [1.1, 0.9, -1.1],
-        }),
-      });
-
-      const overlay = new MapboxOverlay({
-        interleaved: true,
-        effects: [lightingEffect],
-        layers: [],
-      });
-      overlayRef.current = overlay;
-
-      let telemetryTimer: number | null = null;
-
-      const updateTelemetry = () => {
-        if (!map.getSource('sg-districts')) return;
-        const c = map.getCenter();
-        const pt = map.project(c);
-        const hits = map.queryRenderedFeatures(pt, {
-          layers: ['district-fill-selected'],
+        landmarksStaticRef.current = buildStaticLandmarks();
+        landmarkAnimRef.current = createLandmarkAnimator();
+        changiFlightsRef.current = createChangiFlightSystem();
+        cyberRainRef.current = createCyberRainSystem();
+        cloudsLayerRef.current = new VolumetricCloudsLayer();
+        cloudsLayerRef.current.setQuality({
+          fboScale: initCfg.cloudFboScale,
+          maxW: initCfg.cloudMaxW,
+          maxH: initCfg.cloudMaxH,
+          minIntervalMs: isWpInit
+            ? Math.max(500, initCfg.cloudIntervalMs)
+            : initCfg.cloudIntervalMs,
         });
-        const props = hits[0]?.properties as
-          | {
-              name?: string;
-              region?: string;
-              regionColor?: string;
-            }
-          | undefined;
 
-        callbacksRef.current.onTelemetryChange({
-          lng: c.lng,
-          lat: c.lat,
-          zoom: map.getZoom(),
-          district: props?.name ?? 'SINGAPORE STRAIT',
-          region: props?.region ?? 'MARITIME',
-          regionColor: props?.regionColor ?? '#5ea3c2',
+        const map = new maplibregl.Map({
+          container,
+          style: createCyberpunkStyle(preloadedGeojson),
+          center: INITIAL_VIEW.center,
+          zoom: INITIAL_VIEW.zoom,
+          pitch: INITIAL_VIEW.pitch,
+          bearing: INITIAL_VIEW.bearing,
+          minZoom: 10.6,
+          maxZoom: 18.2,
+          maxPitch: 60,
+          maxBounds: SG_BOUNDS,
+          pixelRatio: initDpr,
+          fadeDuration: 0,
+          maxTileCacheSize: isWpInit ? 512 : 1024,
+          interactive: !isWpInit,
+          dragRotate: false,
+          pitchWithRotate: false,
+          touchPitch: false,
+          renderWorldCopies: false,
+          canvasContextAttributes: {
+            antialias: initCfg.antialias,
+            powerPreference: isWpInit ? 'default' : 'high-performance',
+          },
+          attributionControl: false,
         });
-      };
 
-      const scheduleTelemetry = () => {
-        if (telemetryTimer !== null) return;
-        telemetryTimer = window.setTimeout(() => {
-          telemetryTimer = null;
-          updateTelemetry();
-        }, 160);
-      };
-
-      map.on('load', async () => {
-        isLoadedRef.current = true;
-        applyMapState(
-          map,
-          layersRef.current,
-          mapModeRef.current,
-          mrtLineFilterRef.current,
-        );
-        updateTelemetry();
-
-        map.addControl(overlay as unknown as IControl);
-        if (cloudsLayerRef.current && !map.getLayer(cloudsLayerRef.current.id)) {
-          map.addLayer(cloudsLayerRef.current);
+        if (!isWpInit) {
+          map.touchZoomRotate.disableRotation();
+          map.keyboard.disableRotation();
+          map.scrollZoom.setWheelZoomRate(1 / 420);
+          map.scrollZoom.setZoomRate(1 / 100);
         }
+        mapRef.current = map;
 
-        try {
-          const [ds, infra, mrtTrains] = await Promise.all([
-            loadSgBuildingsBinary(abortController.signal),
-            loadSgInfra(abortController.signal),
-            loadMrtTrainSystem(abortController.signal),
-          ]);
-          datasetRef.current = ds;
-          infraRef.current = infra;
-          mrtTrainsRef.current = mrtTrains;
-          fullBuildingsRef.current = buildBuildingsGpuData(ds, 0);
-          ecoBuildingsRef.current = buildBuildingsGpuData(ds, 18);
-          infra.pulses.update(0, elevationScaleRef.current);
-          landmarkAnimRef.current?.update(0, elevationScaleRef.current);
-          changiFlightsRef.current?.update(0, elevationScaleRef.current);
-          mrtTrains.update(0, mrtLineFilterRef.current);
-          rebuildStaticLayers(elevationScaleRef.current);
-          map.triggerRepaint();
-        } catch (err) {
-          if ((err as Error).name !== 'AbortError') {
-            console.error('Failed to load SG 3D datasets:', err);
+        const lightingEffect = new LightingEffect({
+          ambientLight: new AmbientLight({
+            color: [210, 175, 185],
+            intensity: 1.05,
+          }),
+          keyLight: new DirectionalLight({
+            color: [255, 200, 195],
+            intensity: 1.75,
+            direction: [-1.2, -0.8, -1.6],
+          }),
+          rimLight: new DirectionalLight({
+            color: [110, 165, 205],
+            intensity: 0.75,
+            direction: [1.1, 0.9, -1.1],
+          }),
+        });
+
+        const overlay = new MapboxOverlay({
+          interleaved: true,
+          effects: [lightingEffect],
+          layers: [],
+        });
+        overlayRef.current = overlay;
+
+        let telemetryTimer: number | null = null;
+
+        const updateTelemetry = () => {
+          if (wallpaperModeRef.current || !map.getSource('sg-districts')) return;
+          const c = map.getCenter();
+          const pt = map.project(c);
+          const hits = map.queryRenderedFeatures(pt, {
+            layers: ['district-fill-selected'],
+          });
+          const props = hits[0]?.properties as
+            | {
+                name?: string;
+                region?: string;
+                regionColor?: string;
+              }
+            | undefined;
+
+          callbacksRef.current.onTelemetryChange({
+            lng: c.lng,
+            lat: c.lat,
+            zoom: map.getZoom(),
+            district: props?.name ?? 'SINGAPORE STRAIT',
+            region: props?.region ?? 'MARITIME',
+            regionColor: props?.regionColor ?? '#5ea3c2',
+          });
+        };
+
+        const scheduleTelemetry = () => {
+          if (wallpaperModeRef.current || telemetryTimer !== null) return;
+          telemetryTimer = window.setTimeout(() => {
+            telemetryTimer = null;
+            updateTelemetry();
+          }, 160);
+        };
+
+        map.on('load', async () => {
+          isLoadedRef.current = true;
+          applyMapState(
+            map,
+            layersRef.current,
+            mapModeRef.current,
+            mrtLineFilterRef.current,
+          );
+          if (!wallpaperModeRef.current) {
+            updateTelemetry();
           }
-        } finally {
-          isBuildingsLoadingRef.current = false;
-          callbacksRef.current.onBuildingsLoadingChange?.(false);
-        }
-      });
 
-      map.on('moveend', updateTelemetry);
-      map.on('move', scheduleTelemetry);
+          map.addControl(overlay as unknown as IControl);
+          if (cloudsLayerRef.current && !map.getLayer(cloudsLayerRef.current.id)) {
+            map.addLayer(cloudsLayerRef.current);
+          }
 
-      map.on('click', (e) => {
+          try {
+            const [ds, infra, mrtTrains] = await Promise.all([
+              loadSgBuildingsBinary(abortController.signal),
+              loadSgInfra(abortController.signal),
+              loadMrtTrainSystem(abortController.signal),
+            ]);
+            if (disposed) return;
+            datasetRef.current = ds;
+            infraRef.current = infra;
+            mrtTrainsRef.current = mrtTrains;
+            fullBuildingsRef.current = buildBuildingsGpuData(ds, 0);
+            ecoBuildingsRef.current = buildBuildingsGpuData(ds, 18);
+            infra.pulses.update(0, elevationScaleRef.current);
+            landmarkAnimRef.current?.update(0, elevationScaleRef.current);
+            changiFlightsRef.current?.update(0, elevationScaleRef.current);
+            mrtTrains.update(0, mrtLineFilterRef.current);
+            rebuildStaticLayers(elevationScaleRef.current);
+            map.triggerRepaint();
+          } catch (err) {
+            if ((err as Error).name !== 'AbortError') {
+              console.error('Failed to load SG 3D datasets:', err);
+            }
+          } finally {
+            isBuildingsLoadingRef.current = false;
+            callbacksRef.current.onBuildingsLoadingChange?.(false);
+          }
+        });
+
+        if (!isWpInit) {
+          map.on('moveend', updateTelemetry);
+          map.on('move', scheduleTelemetry);
+          map.on('click', (e) => {
         const districtHits = map.getLayer('district-fill-selected')
           ? map.queryRenderedFeatures(e.point, {
               layers: ['district-fill-selected'],
@@ -1385,9 +1414,10 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
           });
           callbacksRef.current.onSelectIntel(null);
         }
-      });
+          });
+        }
 
-      // Lightweight 1Hz FPS sampler + profile-adaptive dynamic animator + 144Hz NETCAM cluster springs
+      // Lightweight 1Hz FPS sampler + profile/wallpaper-adaptive dynamic animator
       let frames = 0;
       let lowFpsStreak = 0;
       let lastFpsTs = performance.now();
@@ -1398,30 +1428,33 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       let rafId = 0;
 
       const tick = (now: number) => {
-        frames += 1;
-        if (now - lastFpsTs >= 1000) {
-          const fps = Math.round((frames * 1000) / (now - lastFpsTs));
-          callbacksRef.current.onFpsChange(fps);
-          if (
-            !document.hidden &&
-            document.hasFocus() &&
-            !isBuildingsLoadingRef.current &&
-            perfTierRef.current === 'high'
-          ) {
-            if (fps > 0 && fps < 12) {
-              lowFpsStreak += 1;
-              if (lowFpsStreak >= 4) {
+        const isWp = wallpaperModeRef.current;
+        if (!isWp) {
+          frames += 1;
+          if (now - lastFpsTs >= 1000) {
+            const fps = Math.round((frames * 1000) / (now - lastFpsTs));
+            callbacksRef.current.onFpsChange(fps);
+            if (
+              !document.hidden &&
+              document.hasFocus() &&
+              !isBuildingsLoadingRef.current &&
+              perfTierRef.current === 'high'
+            ) {
+              if (fps > 0 && fps < 12) {
+                lowFpsStreak += 1;
+                if (lowFpsStreak >= 4) {
+                  lowFpsStreak = 0;
+                  callbacksRef.current.onAutoEcoTrigger?.('SUSTAINED LOW FPS (<12)');
+                }
+              } else {
                 lowFpsStreak = 0;
-                callbacksRef.current.onAutoEcoTrigger?.('SUSTAINED LOW FPS (<12)');
               }
             } else {
               lowFpsStreak = 0;
             }
-          } else {
-            lowFpsStreak = 0;
+            frames = 0;
+            lastFpsTs = now;
           }
-          frames = 0;
-          lastFpsTs = now;
         }
 
         const isMrt = mapModeRef.current === 'mrt';
@@ -1438,13 +1471,14 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
 
         let needsCompose = false;
 
-        // Full refresh rate NETCAM clustering & spring physics for buttery zoom transitions
+        // Full refresh rate NETCAM clustering & spring physics (disabled in wallpaper mode)
         const dtNetcam = Math.min(
           0.05,
           Math.max(0.001, (now - lastNetcamTs) / 1000),
         );
         lastNetcamTs = now;
         if (
+          !isWp &&
           !document.hidden &&
           !isMrt &&
           layersRef.current.netcamCctv &&
@@ -1479,11 +1513,18 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         const skipAmbientWhileMoving =
           perfTierRef.current === 'eco' && (map.isMoving() || map.isZooming());
 
+        const targetIntervalMs = isWp
+          ? Math.max(
+              perfCfg.animIntervalMs,
+              Math.round(1000 / Math.max(10, wallpaperFpsCapRef.current)),
+            )
+          : perfCfg.animIntervalMs;
+
         if (
           !document.hidden &&
           !skipAmbientWhileMoving &&
           (shouldAnimateCity || shouldAnimateMrt) &&
-          now - lastAnimTs >= perfCfg.animIntervalMs
+          now - lastAnimTs >= targetIntervalMs
         ) {
           lastAnimTs = now;
           const elapsed = (now - startTime) / 1000;
@@ -1569,15 +1610,38 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       };
       rafId = requestAnimationFrame(tick);
 
+        cleanupInner = () => {
+          cancelAnimationFrame(rafId);
+          if (telemetryTimer !== null) clearTimeout(telemetryTimer);
+          overlay.finalize();
+          overlayRef.current = null;
+          map.remove();
+          mapRef.current = null;
+          isLoadedRef.current = false;
+        };
+      };
+
+      const needsMainThreadGeojson =
+        isWpInit ||
+        (typeof window !== 'undefined' && window.location.protocol === 'file:');
+
+      if (needsMainThreadGeojson) {
+        void preloadLocalGeojsonSources(abortController.signal)
+          .then((preloaded) => setupMap(preloaded))
+          .catch((err) => {
+            if ((err as Error).name !== 'AbortError') {
+              console.error('Failed to preload local GeoJSON for wallpaper mode:', err);
+              setupMap();
+            }
+          });
+      } else {
+        setupMap();
+      }
+
       return () => {
+        disposed = true;
         abortController.abort();
-        cancelAnimationFrame(rafId);
-        if (telemetryTimer !== null) clearTimeout(telemetryTimer);
-        overlay.finalize();
-        overlayRef.current = null;
-        map.remove();
-        mapRef.current = null;
-        isLoadedRef.current = false;
+        cleanupInner?.();
       };
     }, []);
 
@@ -1636,9 +1700,15 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       const map = mapRef.current;
       if (!map || !isLoadedRef.current) return;
       const cfg = getPerfConfig(perfTier);
+      const isWp = wallpaperModeRef.current;
+      const maxDpr = isWp
+        ? perfTier === 'eco'
+          ? 1.0
+          : 1.25
+        : cfg.maxPixelRatio;
       const nextDpr =
         typeof window !== 'undefined'
-          ? Math.min(window.devicePixelRatio || 1, cfg.maxPixelRatio)
+          ? Math.min(window.devicePixelRatio || 1, maxDpr)
           : 1;
       if (typeof map.setPixelRatio === 'function') {
         map.setPixelRatio(nextDpr);
@@ -1647,7 +1717,9 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         fboScale: cfg.cloudFboScale,
         maxW: cfg.cloudMaxW,
         maxH: cfg.cloudMaxH,
-        minIntervalMs: cfg.cloudIntervalMs,
+        minIntervalMs: isWp
+          ? Math.max(500, cfg.cloudIntervalMs)
+          : cfg.cloudIntervalMs,
       });
       if (mapMode === 'mrt') {
         clearDistrictSelection(map);
@@ -1723,7 +1795,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     return (
       <div
         ref={containerRef}
-        className="absolute inset-0 w-full h-full cursor-crosshair"
+        className={`absolute inset-0 w-full h-full ${wallpaperMode ? 'cursor-default' : 'cursor-crosshair'}`}
         aria-label="Singapore 3D Tactical Map"
       />
     );

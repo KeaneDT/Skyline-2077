@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 
 const ROOT = process.cwd();
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
-const SKIP_DIRS = new Set(['node_modules', '.git', '.wrangler', 'dist']);
+const SKIP_DIRS = new Set(['node_modules', '.git', '.wrangler', 'dist', 'dist-wallpaper']);
 
 const TEXT_EXTENSIONS = new Set([
   '.ts',

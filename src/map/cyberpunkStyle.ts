@@ -38,7 +38,9 @@ export const MRT_LAYER_IDS = [
 
 const ZERO_TRANSITION = { duration: 0, delay: 0 } as const;
 
-export function createCyberpunkStyle(): StyleSpecification {
+export function createCyberpunkStyle(
+  preloaded?: Record<string, unknown>,
+): StyleSpecification {
   const theme = SKYLINE_THEME;
 
   return {
@@ -53,32 +55,32 @@ export function createCyberpunkStyle(): StyleSpecification {
       },
       'sg-coastline': {
         type: 'geojson',
-        data: './data/sg-coastline.geojson',
+        data: (preloaded?.['sg-coastline'] ?? './data/sg-coastline.geojson') as never,
       },
       'sg-outside-mask': {
         type: 'geojson',
-        data: './data/sg-outside-mask.geojson',
+        data: (preloaded?.['sg-outside-mask'] ?? './data/sg-outside-mask.geojson') as never,
       },
       'sg-districts': {
         type: 'geojson',
-        data: './data/sg-planning-areas.geojson',
+        data: (preloaded?.['sg-districts'] ?? './data/sg-planning-areas.geojson') as never,
         generateId: true,
       },
       'sg-district-labels': {
         type: 'geojson',
-        data: './data/sg-district-labels.geojson',
+        data: (preloaded?.['sg-district-labels'] ?? './data/sg-district-labels.geojson') as never,
       },
       'sg-road-labels': {
         type: 'geojson',
-        data: './data/sg-road-labels.geojson',
+        data: (preloaded?.['sg-road-labels'] ?? './data/sg-road-labels.geojson') as never,
       },
       'sg-mrt-lines': {
         type: 'geojson',
-        data: './data/sg-mrt-lines.geojson',
+        data: (preloaded?.['sg-mrt-lines'] ?? './data/sg-mrt-lines.geojson') as never,
       },
       'sg-mrt-stations': {
         type: 'geojson',
-        data: './data/sg-mrt-stations.geojson',
+        data: (preloaded?.['sg-mrt-stations'] ?? './data/sg-mrt-stations.geojson') as never,
       },
       'target-marker': {
         type: 'geojson',

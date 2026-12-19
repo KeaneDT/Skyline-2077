@@ -1,3 +1,5 @@
+import { loadLocalJson } from './localAssetLoader';
+
 export interface RawStitchedBridge {
   p: Array<[number, number, number]>;
   w: number;
@@ -381,17 +383,9 @@ function buildBridgeQuads(
 export async function loadSgInfra(
   signal?: AbortSignal,
 ): Promise<SgInfraDataset> {
-  const [hwRes, natRes] = await Promise.all([
-    fetch('./data/sg-highways-3d.json', { signal }),
-    fetch('./data/sg-nature.json', { signal }),
-  ]);
-
-  if (!hwRes.ok) throw new Error(`Highways load failed (${hwRes.status})`);
-  if (!natRes.ok) throw new Error(`Nature load failed (${natRes.status})`);
-
   const [hwJson, natJson] = (await Promise.all([
-    hwRes.json(),
-    natRes.json(),
+    loadLocalJson('./data/sg-highways-3d.json', signal),
+    loadLocalJson('./data/sg-nature.json', signal),
   ])) as [
     {
       bridges: RawStitchedBridge[];
